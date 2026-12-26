@@ -30,4 +30,14 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     // Find an expense belonging to a particular employee
     Optional<Expense> findByExpenseIdAndEmployee_UserId(
             Long expenseId, Long employeeId);
+
+            // Get pending expenses assigned to a particular manager
+List<Expense> findByEmployee_Manager_UserIdAndStatusOrderBySubmittedAtAsc(
+        Long managerId,
+        String status
+);
+
+List<Expense> findByStatusOrderBySubmittedAtAsc(String status);
+
+
 }

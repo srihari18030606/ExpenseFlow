@@ -22,6 +22,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ContentDisposition;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class ReceiptService {
@@ -274,6 +283,79 @@ public class ReceiptService {
         return mapToResponse(receipt);
     }
 
+    // Download a receipt after verifying employee ownership
+@Transactional
+public ResponseEntity<Resource> downloadReceipt(
+        Long expenseId, Long receiptId) {
+
+    // 1. Get logged-in employee
+    Authentication authentication =
+            SecurityContextHolder.getContext().getAuthentication();
+
+    String email = authentication.getName();
+
+    User employee = userRepository.findByEmail(email)
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Employee not found"));
+
+    // 2. Verify receipt, expense and employee ownership
+    Receipt receipt = receiptRepository
+            .findByReceiptIdAndExpense_ExpenseIdAndExpense_Employee_UserId(
+                    receiptId,
+                    expenseId,
+                    employee.getUserId()
+            )
+            .orElseThrow(() ->
+                    new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Receipt not found"
+                    ));
+
+    // 3. Validate stored file path
+    Path filePath = Path.of(receipt.getStoragePath())
+            .toAbsolutePath()
+            .normalize();
+
+    if (!filePath.startsWith(storagePath)
+            || !Files.isRegularFile(filePath)
+            || !Files.isReadable(filePath)) {
+
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Receipt file not found"
+        );
+    }
+
+    // 4. Create file resource
+    Resource resource = new FileSystemResource(filePath);
+
+    // 5. Prepare content type
+    MediaType mediaType;
+
+    try {
+        mediaType = MediaType.parseMediaType(receipt.getContentType());
+    } catch (Exception ex) {
+        mediaType = MediaType.APPLICATION_OCTET_STREAM;
+    }
+
+    // 6. Prepare download headers
+    ContentDisposition contentDisposition =
+            ContentDisposition.attachment()
+                    .filename(
+                            receipt.getFileName(),
+                            StandardCharsets.UTF_8
+                    )
+                    .build();
+
+    return ResponseEntity.ok()
+            .contentType(mediaType)
+            .contentLength(receipt.getFileSizeBytes())
+            .header(
+                    HttpHeaders.CONTENT_DISPOSITION,
+                    contentDisposition.toString()
+            )
+            .body(resource);
+}
 
     // Convert Receipt entity into ReceiptResponse DTO
     private ReceiptResponse mapToResponse(Receipt receipt) {

@@ -51,4 +51,13 @@ public class ReceiptController {
                 receiptService.getReceiptById(expenseId, receiptId));
     }
 
+    // Download a specific receipt
+@GetMapping("/{expenseId}/receipts/{receiptId}/download")
+public ResponseEntity<org.springframework.core.io.Resource> downloadReceipt(
+        @PathVariable Long expenseId,
+        @PathVariable Long receiptId) {
+
+    return receiptService.downloadReceipt(expenseId, receiptId);
+}
+
 }

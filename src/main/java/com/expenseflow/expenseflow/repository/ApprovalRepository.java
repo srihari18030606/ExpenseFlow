@@ -10,4 +10,8 @@ public interface ApprovalRepository
     List<Approval> findByExpense_ExpenseId(Long expenseId);
 
     List<Approval> findByReviewer_UserId(Long reviewerId);
+
+    List<Approval> findByExpense_ExpenseIdOrderByReviewedAtAsc(
+        Long expenseId
+);
 } 
