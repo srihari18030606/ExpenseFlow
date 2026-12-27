@@ -25,7 +25,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.expenseflow.expenseflow.entity.Reimbursement;
 import com.expenseflow.expenseflow.dto.request.FinancePaymentRequest;
 import com.expenseflow.expenseflow.dto.response.ReimbursementResponse;
-
+import java.util.Map;
 
 
 @Service
@@ -37,6 +37,7 @@ public class FinanceService {
     private final ApprovalRepository approvalRepository;
 private final UserRepository userRepository;
 private final ReimbursementRepository reimbursementRepository;
+private final AuditLogService auditLogService;
 
 private User getCurrentFinanceUser() {
 
@@ -118,18 +119,14 @@ private Expense getExpenseForFinanceReview(Long expenseId) {
             .toList();
 }
 
-    public ManagerExpenseDetailResponse getExpenseDetails(Long expenseId) {
+    
+public ManagerExpenseDetailResponse getExpenseDetails(Long expenseId) {
 
     Expense expense = expenseRepository.findById(expenseId)
             .orElseThrow(() ->
                     new RuntimeException("Expense not found"));
 
-    if (!"MANAGER_APPROVED".equals(expense.getStatus())) {
-        throw new IllegalArgumentException(
-                "Expense is not available for finance review"
-        );
-    }
-
+    // Finance must be able to view expenses after verification too.
     List<Receipt> receipts =
             receiptRepository.findByExpense_ExpenseId(expenseId);
 
@@ -165,6 +162,7 @@ private Expense getExpenseForFinanceReview(Long expenseId) {
             receiptResponses
     );
 }
+
 @Transactional
 public ApprovalResponse verifyExpense(
         Long expenseId,
@@ -185,6 +183,21 @@ public ApprovalResponse verifyExpense(
 
     expense.setStatus("FINANCE_VERIFIED");
     expenseRepository.save(expense);
+
+    // Record Finance verification
+auditLogService.log(
+        "FINANCE_VERIFIED",
+        "EXPENSE",
+        expense.getExpenseId(),
+        Map.of(
+                "financeUserId", financeUser.getUserId(),
+                "decision", "APPROVED",
+                "comments", request.comments() == null
+                        ? ""
+                        : request.comments(),
+                "status", expense.getStatus()
+        )
+);
 
     return new ApprovalResponse(
             approval.getApprovalId(),
@@ -219,6 +232,19 @@ public ApprovalResponse rejectExpense(
 
     expense.setStatus("FINANCE_REJECTED");
     expenseRepository.save(expense);
+
+    // Record Finance rejection
+auditLogService.log(
+        "FINANCE_REJECTED",
+        "EXPENSE",
+        expense.getExpenseId(),
+        Map.of(
+                "financeUserId", financeUser.getUserId(),
+                "decision", "REJECTED",
+                "reason", request.reason(),
+                "status", expense.getStatus()
+        )
+);
 
     return new ApprovalResponse(
             approval.getApprovalId(),
@@ -272,15 +298,30 @@ public ReimbursementResponse processPayment(
     expense.setStatus("PAID");
     expenseRepository.save(expense);
 
+    // Record reimbursement payment
+auditLogService.log(
+        "REIMBURSEMENT_PAID",
+        "EXPENSE",
+        expense.getExpenseId(),
+        Map.of(
+                "financeUserId", financeUser.getUserId(),
+                "reimbursementId", reimbursement.getReimbursementId(),
+                "amount", reimbursement.getAmount(),
+                "paymentReference", reimbursement.getPaymentReference(),
+                "status", expense.getStatus()
+        )
+);
+
     return new ReimbursementResponse(
-            reimbursement.getReimbursementId(),
-            expense.getExpenseId(),
-            financeUser.getUserId(),
-            reimbursement.getAmount(),
-            reimbursement.getStatus(),
-            reimbursement.getPaymentReference(),
-            reimbursement.getPaidAt(),
-            reimbursement.getCreatedAt()
-    );
+        reimbursement.getReimbursementId(),
+        expense.getExpenseId(),
+        financeUser.getUserId(),
+        financeUser.getFullName(),
+        reimbursement.getAmount(),
+        reimbursement.getStatus(),
+        reimbursement.getPaymentReference(),
+        reimbursement.getPaidAt(),
+        reimbursement.getCreatedAt()
+);
 }
 }

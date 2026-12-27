@@ -48,3 +48,16 @@ uploads/
 # OS generated files
 .DS_Store
 Thumbs.db
+
+
+# Frontend dependencies and build files
+frontend/node_modules/
+frontend/dist/
+
+# Environment secrets
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Uploaded receipts
+uploads/

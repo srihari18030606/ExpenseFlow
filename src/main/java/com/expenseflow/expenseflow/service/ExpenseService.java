@@ -21,6 +21,15 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Set;
 import java.util.Locale;
+import java.util.Map;
+import com.expenseflow.expenseflow.entity.Approval;
+import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
+import com.expenseflow.expenseflow.repository.ApprovalRepository;
+
+import com.expenseflow.expenseflow.entity.Reimbursement;
+import com.expenseflow.expenseflow.dto.response.ReimbursementResponse;
+import com.expenseflow.expenseflow.repository.ReimbursementRepository;
+import java.util.Optional;
 
 @Service
 public class ExpenseService {
@@ -28,16 +37,23 @@ public class ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseCategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final AuditLogService auditLogService;
+    private final ApprovalRepository approvalRepository;
+    private final ReimbursementRepository reimbursementRepository;
 
     public ExpenseService(
-            ExpenseRepository expenseRepository,
-            ExpenseCategoryRepository categoryRepository,
-            UserRepository userRepository) {
+        ExpenseRepository expenseRepository,
+        ExpenseCategoryRepository categoryRepository,
+        UserRepository userRepository,
+        AuditLogService auditLogService, ApprovalRepository approvalRepository, ReimbursementRepository reimbursementRepository) {
 
-        this.expenseRepository = expenseRepository;
-        this.categoryRepository = categoryRepository;
-        this.userRepository = userRepository;
-    }
+    this.expenseRepository = expenseRepository;
+    this.categoryRepository = categoryRepository;
+    this.userRepository = userRepository;
+    this.auditLogService = auditLogService;
+    this.approvalRepository = approvalRepository;
+    this.reimbursementRepository = reimbursementRepository;
+}
 
 
     // Get logged-in employee expenses filtered by status
@@ -132,6 +148,20 @@ public class ExpenseService {
         // 7. Save expense in PostgreSQL
         Expense savedExpense = expenseRepository.save(expense);
 
+        // 8. Record expense submission in audit logs
+auditLogService.log(
+        "EXPENSE_SUBMITTED",
+        "EXPENSE",
+        savedExpense.getExpenseId(),
+        Map.of(
+                "amount", savedExpense.getAmount(),
+                "currency", savedExpense.getCurrency(),
+                "category", category.getCategoryName(),
+                "status", savedExpense.getStatus(),
+                "submissionVersion", savedExpense.getSubmissionVersion()
+        )
+);
+
         // 8. Return response
         return new ExpenseResponse(
                 savedExpense.getExpenseId(),
@@ -196,6 +226,88 @@ public class ExpenseService {
 
         return mapToResponse(expense);
     }
+
+    // Get approval history for an employee's own expense
+@Transactional
+public List<ApprovalHistoryResponse> getMyExpenseApprovalHistory(
+        Long expenseId) {
+
+    // 1. Identify logged-in employee
+    Authentication authentication =
+            SecurityContextHolder.getContext().getAuthentication();
+
+    String email = authentication.getName();
+
+    User employee = userRepository.findByEmail(email)
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Employee not found"));
+
+    // 2. Verify expense belongs to this employee
+    Expense expense = expenseRepository
+            .findByExpenseIdAndEmployee_UserId(
+                    expenseId,
+                    employee.getUserId()
+            )
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Expense not found"));
+
+    // 3. Retrieve approval history
+    List<Approval> approvals =
+            approvalRepository
+                    .findByExpense_ExpenseIdOrderByReviewedAtAsc(
+                            expense.getExpenseId()
+                    );
+
+    // 4. Convert to response DTO
+    return approvals.stream()
+            .map(approval -> new ApprovalHistoryResponse(
+                    approval.getApprovalId(),
+                    expense.getExpenseId(),
+                    approval.getReviewer().getUserId(),
+                    approval.getReviewer().getFullName(),
+                    approval.getStage(),
+                    approval.getDecision(),
+                    approval.getSubmissionVersion(),
+                    approval.getComments(),
+                    approval.getReviewedAt()
+            ))
+            .toList();
+}
+
+@Transactional
+public Optional<ReimbursementResponse> getMyExpenseReimbursement(
+        Long expenseId) {
+
+    Authentication authentication =
+            SecurityContextHolder.getContext().getAuthentication();
+
+    String email = authentication.getName();
+
+    User employee = userRepository.findByEmail(email)
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Employee not found"));
+
+    Expense expense = expenseRepository
+            .findByExpenseIdAndEmployee_UserId(
+                    expenseId,
+                    employee.getUserId())
+            .orElseThrow(() ->
+                    new IllegalArgumentException("Expense not found"));
+
+    return reimbursementRepository
+            .findByExpense_ExpenseId(expense.getExpenseId())
+            .map(reimbursement -> new ReimbursementResponse(
+                    reimbursement.getReimbursementId(),
+                    expense.getExpenseId(),
+                    reimbursement.getProcessedBy().getUserId(),
+                    reimbursement.getProcessedBy().getFullName(),
+                    reimbursement.getAmount(),
+                    reimbursement.getStatus(),
+                    reimbursement.getPaymentReference(),
+                    reimbursement.getPaidAt(),
+                    reimbursement.getCreatedAt()
+            ));
+}
 
 
     // Convert Expense entity into ExpenseResponse DTO

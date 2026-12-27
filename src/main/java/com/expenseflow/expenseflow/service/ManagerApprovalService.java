@@ -26,6 +26,7 @@ import com.expenseflow.expenseflow.entity.Approval;
 import com.expenseflow.expenseflow.repository.ApprovalRepository;
 import com.expenseflow.expenseflow.dto.request.RejectExpenseRequest;
 import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
+import java.util.Map;
 
 @Service
 public class ManagerApprovalService {
@@ -34,17 +35,20 @@ public class ManagerApprovalService {
     private final UserRepository userRepository;
     private final ReceiptRepository receiptRepository;
     private final ApprovalRepository approvalRepository;
+    private final AuditLogService auditLogService;
 
     public ManagerApprovalService(
         ExpenseRepository expenseRepository,
         UserRepository userRepository,
         ReceiptRepository receiptRepository,
-        ApprovalRepository approvalRepository) {
+        ApprovalRepository approvalRepository,
+        AuditLogService auditLogService) {
 
     this.expenseRepository = expenseRepository;
     this.userRepository = userRepository;
     this.receiptRepository = receiptRepository;
     this.approvalRepository = approvalRepository;
+    this.auditLogService = auditLogService;
 }
 
     // Get pending expenses assigned to the logged-in manager
@@ -192,6 +196,21 @@ public ApprovalResponse approveExpense(
 
     expenseRepository.save(expense);
 
+    // Record manager approval in audit logs
+auditLogService.log(
+        "MANAGER_APPROVED",
+        "EXPENSE",
+        expense.getExpenseId(),
+        Map.of(
+                "managerId", manager.getUserId(),
+                "decision", "APPROVED",
+                "comments", request.comments() == null
+                        ? ""
+                        : request.comments(),
+                "status", expense.getStatus()
+        )
+);
+
     // 8. Return approval response
     return new ApprovalResponse(
             savedApproval.getApprovalId(),
@@ -278,6 +297,19 @@ public ApprovalResponse rejectExpense(
     expense.setStatus("MANAGER_REJECTED");
 
     expenseRepository.save(expense);
+
+    // Record manager rejection in audit logs
+auditLogService.log(
+        "MANAGER_REJECTED",
+        "EXPENSE",
+        expense.getExpenseId(),
+        Map.of(
+                "managerId", manager.getUserId(),
+                "decision", "REJECTED",
+                "reason", reason,
+                "status", expense.getStatus()
+        )
+);
 
     // 9. Return response
     return new ApprovalResponse(

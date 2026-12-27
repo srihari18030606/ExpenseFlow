@@ -11,7 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
-
+import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
+import com.expenseflow.expenseflow.dto.response.ReimbursementResponse;
 
 @RestController
 @RequestMapping("/api/expenses")
@@ -70,5 +71,24 @@ public class ExpenseController {
         return ResponseEntity.ok(expenses);
     }
 
+    // Get approval history for a specific employee expense
+@GetMapping("/my/{expenseId}/history")
+public ResponseEntity<List<ApprovalHistoryResponse>>
+        getMyExpenseApprovalHistory(
+                @PathVariable Long expenseId) {
 
+    List<ApprovalHistoryResponse> history =
+            expenseService.getMyExpenseApprovalHistory(expenseId);
+
+    return ResponseEntity.ok(history);
+}
+
+@GetMapping("/my/{expenseId}/reimbursement")
+public ResponseEntity<ReimbursementResponse> getMyExpenseReimbursement(
+        @PathVariable Long expenseId) {
+
+    return ResponseEntity.of(
+            expenseService.getMyExpenseReimbursement(expenseId)
+    );
+}
 }

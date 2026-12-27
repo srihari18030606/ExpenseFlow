@@ -7,6 +7,7 @@ public record ReimbursementResponse(
     Long reimbursementId,
     Long expenseId,
     Long processedBy,
+    String processedByName,
     BigDecimal amount,
     String status,
     String paymentReference,
