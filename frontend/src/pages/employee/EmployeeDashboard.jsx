@@ -22,6 +22,10 @@ function EmployeeDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedFilter, setSelectedFilter] = useState("ALL");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const itemsPerPage = 5;
 
   // Load employee expenses
   const loadExpenses = async () => {
@@ -57,49 +61,86 @@ function EmployeeDashboard() {
     0
   );
 
-  const pendingCount = expenses.filter(
-    e =>
-      ["SUBMITTED", "MANAGER_APPROVED", "FINANCE_VERIFIED"]
-        .includes(e.status)
+  const pendingCount = expenses.filter((expense) =>
+    ["SUBMITTED", "MANAGER_APPROVED", "FINANCE_VERIFIED"].includes(
+      expense.status
+    )
   ).length;
 
   const approvedCount = expenses.filter(
-    e => e.status === "PAID"
+    (expense) => expense.status === "PAID"
   ).length;
 
-  const rejectedCount = expenses.filter(
-    e =>
-      ["MANAGER_REJECTED", "FINANCE_REJECTED"]
-        .includes(e.status)
+  const rejectedCount = expenses.filter((expense) =>
+    ["MANAGER_REJECTED", "FINANCE_REJECTED"].includes(expense.status)
   ).length;
 
   // Format status
-  const formatStatus = status =>
+  const formatStatus = (status) =>
     status?.replaceAll("_", " ") || "-";
 
-  // Expense status filters
-  const filteredExpenses = expenses.filter(expense => {
-    if (selectedFilter === "ALL") {
-      return true;
-    }
+  // Expense status and search filtering
+  const filteredExpenses = expenses.filter((expense) => {
+    const status = expense.status || "";
+
+    let matchesFilter = true;
 
     if (selectedFilter === "APPROVED") {
-      return [
+      matchesFilter = [
         "MANAGER_APPROVED",
         "FINANCE_VERIFIED"
-      ].includes(expense.status);
-    }
-
-    if (selectedFilter === "REJECTED") {
-      return [
+      ].includes(status);
+    } else if (selectedFilter === "REJECTED") {
+      matchesFilter = [
         "MANAGER_REJECTED",
         "FINANCE_REJECTED"
-      ].includes(expense.status);
+      ].includes(status);
+    } else if (selectedFilter !== "ALL") {
+      matchesFilter = status === selectedFilter;
     }
 
-    return expense.status === selectedFilter;
+    const search = searchTerm.toLowerCase().trim();
+
+    const searchableFields = [
+      expense.expenseId,
+      expense.categoryName,
+      expense.merchantName,
+      expense.status,
+      expense.description
+    ];
+
+    const matchesSearch = searchableFields.some((field) =>
+      String(field ?? "").toLowerCase().includes(search)
+    );
+
+    return matchesFilter && matchesSearch;
   });
 
+  // Pagination
+  const totalPages = Math.ceil(
+    filteredExpenses.length / itemsPerPage
+  );
+
+  const startIndex = (currentPage - 1) * itemsPerPage;
+
+  const paginatedExpenses = filteredExpenses.slice(
+    startIndex,
+    startIndex + itemsPerPage
+  );
+
+  // Reset pagination when search or filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedFilter]);
+
+  // Keep current page valid after refreshing expenses
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  // Expense filters
   const filters = [
     { label: "All", value: "ALL" },
     { label: "Submitted", value: "SUBMITTED" },
@@ -127,7 +168,15 @@ function EmployeeDashboard() {
             Dashboard
           </div>
 
-          <div className="nav-item">
+          <div
+            className="nav-item"
+            onClick={() =>
+              document.getElementById("expenses-section")?.scrollIntoView({
+                behavior: "smooth"
+              })
+            }
+            style={{ cursor: "pointer" }}
+          >
             <Receipt size={19} />
             My Expenses
           </div>
@@ -150,7 +199,7 @@ function EmployeeDashboard() {
 
       </aside>
 
-      {/* Main content */}
+      {/* Main Content */}
       <main className="dashboard-main">
 
         <header className="dashboard-header">
@@ -159,13 +208,17 @@ function EmployeeDashboard() {
             <p>Manage and track your expense reimbursements.</p>
           </div>
 
-          <button className="refresh-button" onClick={loadExpenses}>
+          <button
+            className="refresh-button"
+            onClick={loadExpenses}
+            disabled={loading}
+          >
             <RefreshCw size={17} />
             Refresh
           </button>
         </header>
 
-        {/* Summary cards */}
+        {/* Summary Cards */}
         <section className="summary-grid">
 
           <div className="summary-card">
@@ -202,8 +255,8 @@ function EmployeeDashboard() {
 
         </section>
 
-        {/* Expenses table */}
-        <section className="expense-section">
+        {/* Expenses Table */}
+        <section className="expense-section" id="expenses-section">
 
           <div className="section-heading">
             <div>
@@ -220,9 +273,19 @@ function EmployeeDashboard() {
             </button>
           </div>
 
-          {/* Status filters */}
+          {/* Search */}
+          <div className="expense-search">
+            <input
+              type="text"
+              placeholder="Search by Expense ID, category, merchant, status or description..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          {/* Status Filters */}
           <div className="expense-filters">
-            {filters.map(filter => (
+            {filters.map((filter) => (
               <button
                 key={filter.value}
                 className={
@@ -247,76 +310,111 @@ function EmployeeDashboard() {
             <p className="error-message">{error}</p>
           )}
 
-          {/* No expenses at all */}
+          {/* No Expenses */}
           {!loading && !error && expenses.length === 0 && (
             <p className="message">
               No expenses found. Submit your first expense!
             </p>
           )}
 
-          {/* Filtered expenses */}
+          {/* Filtered Expenses */}
           {!loading && !error && expenses.length > 0 && (
             <>
               {filteredExpenses.length === 0 ? (
                 <p className="message">
-                  No expenses found for this status.
+                  No expenses found for this search or status.
                 </p>
               ) : (
-                <div className="table-wrapper">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Expense ID</th>
-                        <th>Category</th>
-                        <th>Merchant</th>
-                        <th>Date</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {filteredExpenses.map(expense => (
-                        <tr key={expense.expenseId}>
-                          <td>#{expense.expenseId}</td>
-
-                          <td>{expense.categoryName}</td>
-
-                          <td>{expense.merchantName || "-"}</td>
-
-                          <td>{expense.expenseDate}</td>
-
-                          <td>
-                            ₹{Number(expense.amount).toLocaleString("en-IN")}
-                          </td>
-
-                          <td>
-                            <span
-                              className={`status ${expense.status.toLowerCase()}`}
-                            >
-                              {formatStatus(expense.status)}
-                            </span>
-                          </td>
-
-                          <td>
-                            <button
-                              className="view-btn"
-                              onClick={() =>
-                                navigate(
-                                  `/employee/expenses/${expense.expenseId}`
-                                )
-                              }
-                            >
-                              <Eye size={16} />
-                              View
-                            </button>
-                          </td>
+                <>
+                  <div className="table-wrapper">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Expense ID</th>
+                          <th>Category</th>
+                          <th>Merchant</th>
+                          <th>Date</th>
+                          <th>Amount</th>
+                          <th>Status</th>
+                          <th>Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+
+                      <tbody>
+                        {paginatedExpenses.map((expense) => (
+                          <tr key={expense.expenseId}>
+                            <td>#{expense.expenseId}</td>
+                            <td>{expense.categoryName}</td>
+                            <td>{expense.merchantName || "-"}</td>
+                            <td>{expense.expenseDate}</td>
+                            <td>
+                              ₹{Number(expense.amount || 0).toLocaleString("en-IN")}
+                            </td>
+                            <td>
+                              <span
+                                className={`status ${(expense.status || "").toLowerCase()}`}
+                              >
+                                {formatStatus(expense.status)}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className="view-btn"
+                                onClick={() =>
+                                  navigate(
+                                    `/employee/expenses/${expense.expenseId}`
+                                  )
+                                }
+                              >
+                                <Eye size={16} />
+                                View
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination */}
+                  <div className="pagination-container">
+
+                    <p className="pagination-info">
+                      Showing {startIndex + 1}–
+                      {Math.min(
+                        startIndex + itemsPerPage,
+                        filteredExpenses.length
+                      )} of {filteredExpenses.length} expenses
+                    </p>
+
+                    <div className="pagination-buttons">
+                      <button
+                        className="pagination-btn"
+                        disabled={currentPage === 1}
+                        onClick={() =>
+                          setCurrentPage((prev) => prev - 1)
+                        }
+                      >
+                        Previous
+                      </button>
+
+                      <span className="page-number">
+                        Page {currentPage} of {totalPages}
+                      </span>
+
+                      <button
+                        className="pagination-btn"
+                        disabled={currentPage === totalPages}
+                        onClick={() =>
+                          setCurrentPage((prev) => prev + 1)
+                        }
+                      >
+                        Next
+                      </button>
+                    </div>
+
+                  </div>
+                </>
               )}
             </>
           )}

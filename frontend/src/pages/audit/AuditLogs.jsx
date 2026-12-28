@@ -2,7 +2,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, RefreshCw, Search, ClipboardList
+  ArrowLeft,
+  RefreshCw,
+  Search,
+  ClipboardList
 } from "lucide-react";
 import api from "../../services/api";
 
@@ -15,6 +18,7 @@ function AuditLogs() {
   const [search, setSearch] = useState("");
   const [selectedAction, setSelectedAction] = useState("ALL");
 
+  // Load audit logs
   const loadLogs = async () => {
     try {
       setLoading(true);
@@ -36,17 +40,19 @@ function AuditLogs() {
     loadLogs();
   }, []);
 
+  // Get available actions
   const actions = [
     "ALL",
-    ...new Set(logs.map(log => log.action))
+    ...new Set(logs.map((log) => log.action))
   ];
 
-  const filteredLogs = logs.filter(log => {
+  // Filter audit logs
+  const filteredLogs = logs.filter((log) => {
     const matchesAction =
       selectedAction === "ALL" ||
       log.action === selectedAction;
 
-    const searchText = search.toLowerCase();
+    const searchText = search.toLowerCase().trim();
 
     const matchesSearch =
       String(log.auditId).includes(searchText) ||
@@ -57,6 +63,7 @@ function AuditLogs() {
     return matchesAction && matchesSearch;
   });
 
+  // Format date and time
   const formatDate = (date) => {
     return new Date(date).toLocaleString("en-IN");
   };
@@ -64,19 +71,25 @@ function AuditLogs() {
   return (
     <div className="form-page">
 
+      {/* Page Header */}
       <div className="form-header">
-        <button
-          className="back-button"
-          onClick={() => navigate(-1)}
-        >
-          <ArrowLeft size={18} />
-          Back
-        </button>
+        <div>
+          <button
+            className="back-button"
+            onClick={() => navigate(-1)}
+          >
+            <ArrowLeft size={18} />
+            Back
+          </button>
 
-        <h1>Audit Logs</h1>
-        <p>Track and monitor all activities performed in ExpenseFlow.</p>
+          <h1>Audit Logs</h1>
+          <p>
+            Track and monitor all activities performed in ExpenseFlow.
+          </p>
+        </div>
       </div>
 
+      {/* Activity History */}
       <div className="detail-card">
 
         <div className="detail-title">
@@ -98,45 +111,54 @@ function AuditLogs() {
           </button>
         </div>
 
+        {/* Search and Action Filters */}
         <div className="audit-filters">
+
           <div className="audit-search">
             <Search size={18} />
+
             <input
               type="text"
               placeholder="Search user, action or expense ID..."
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
           <select
             value={selectedAction}
-            onChange={e => setSelectedAction(e.target.value)}
+            onChange={(e) => setSelectedAction(e.target.value)}
           >
-            {actions.map(action => (
+            {actions.map((action) => (
               <option key={action} value={action}>
                 {action === "ALL" ? "All Actions" : action}
               </option>
             ))}
           </select>
+
         </div>
 
+        {/* Loading */}
         {loading && (
           <p className="message">Loading audit logs...</p>
         )}
 
+        {/* Error */}
         {error && (
           <div className="form-error">{error}</div>
         )}
 
+        {/* No Results */}
         {!loading && !error && filteredLogs.length === 0 && (
           <p className="message">
             No audit activities found.
           </p>
         )}
 
+        {/* Audit Logs Table */}
         {!loading && !error && filteredLogs.length > 0 && (
           <div className="audit-table-wrapper">
+
             <table className="audit-table">
               <thead>
                 <tr>
@@ -150,17 +172,22 @@ function AuditLogs() {
               </thead>
 
               <tbody>
-                {filteredLogs.map(log => (
+                {filteredLogs.map((log) => (
                   <tr key={log.auditId}>
                     <td>#{log.auditId}</td>
+
                     <td>{log.userName || "System"}</td>
+
                     <td>
                       <span className="audit-action">
                         {log.action.replaceAll("_", " ")}
                       </span>
                     </td>
+
                     <td>{log.entityId ?? "-"}</td>
+
                     <td>{formatDate(log.createdAt)}</td>
+
                     <td>
                       <details>
                         <summary>View</summary>
@@ -173,6 +200,7 @@ function AuditLogs() {
                 ))}
               </tbody>
             </table>
+
           </div>
         )}
 

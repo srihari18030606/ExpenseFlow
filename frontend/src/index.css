@@ -995,3 +995,715 @@ td {
   color: white;
   border-color: #2563eb;
 }
+
+.expense-search {
+  margin-bottom: 18px;
+}
+
+.expense-search input {
+  width: 100%;
+  max-width: 450px;
+  padding: 12px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.expense-search input:focus {
+  border-color: #2563eb;
+}
+
+/* Pagination */
+.pagination-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.pagination-info {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.pagination-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pagination-btn {
+  padding: 9px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: white;
+  color: #334155;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.pagination-btn:hover:not(:disabled) {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+}
+
+.pagination-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.page-number {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+/* Improved View Button */
+.view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.view-btn:hover {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+  transform: translateY(-1px);
+}
+
+/* Improved Expense Table */
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+}
+
+.table-wrapper table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 750px;
+}
+
+.table-wrapper th {
+  padding: 15px 16px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table-wrapper td {
+  padding: 17px 16px;
+  font-size: 13px;
+  color: #334155;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.table-wrapper tbody tr {
+  transition: background 0.2s ease;
+}
+
+.table-wrapper tbody tr:hover {
+  background: #f8fafc;
+}
+
+.table-wrapper tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Improved Status Badges */
+.status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+
+.status.submitted {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.status.manager_approved,
+.status.finance_verified {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.status.manager_rejected,
+.status.finance_rejected {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.status.paid {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+/* Responsive Employee Dashboard */
+@media (max-width: 768px) {
+  .pagination-container {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pagination-buttons {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .expense-search input {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .section-heading {
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+}
+
+
+/* Manager Action Buttons */
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.view-button,
+.approve-button,
+.reject-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 36px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* View Button */
+.view-button {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.view-button:hover {
+  background: #2563eb;
+  color: white;
+}
+
+/* Approve Button */
+.approve-button {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.approve-button:hover:not(:disabled) {
+  background: #059669;
+  color: white;
+}
+
+/* Reject Button */
+.reject-button {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.reject-button:hover:not(:disabled) {
+  background: #dc2626;
+  color: white;
+}
+
+.view-button:hover,
+.approve-button:hover:not(:disabled),
+.reject-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.approve-button:disabled,
+.reject-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+
+/* Manager Expense Table */
+.expense-section .table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+}
+
+.expense-section .table-wrapper table {
+  width: 100%;
+  min-width: 750px;
+  border-collapse: collapse;
+}
+
+.expense-section .table-wrapper th {
+  padding: 15px 16px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.expense-section .table-wrapper td {
+  padding: 17px 16px;
+  font-size: 13px;
+  color: #334155;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.expense-section .table-wrapper tbody tr {
+  transition: background 0.2s ease;
+}
+
+.expense-section .table-wrapper tbody tr:hover {
+  background: #f8fafc;
+}
+
+.expense-section .table-wrapper tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Manager Rejection Modal */
+.reject-modal {
+  border-radius: 14px;
+  padding: 28px;
+  max-width: 480px;
+  width: 90%;
+  background: #ffffff;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+}
+
+.reject-modal h2 {
+  color: #1e293b;
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.reject-modal p {
+  color: #64748b;
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+
+.reject-modal textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  resize: vertical;
+  outline: none;
+}
+
+.reject-modal textarea:focus {
+  border-color: #2563eb;
+}
+
+
+/* Fix rejection modal action buttons */
+.reject-modal .reject-button {
+  width: auto;
+  min-width: 145px;
+  height: 42px;
+  padding: 0 16px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.reject-modal .cancel-button {
+  min-width: 85px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.reject-modal .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+/* Finance Review Button */
+.view-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 36px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.view-button:hover {
+  background: #2563eb;
+  color: white;
+  transform: translateY(-2px);
+}
+
+/* Finance Dashboard Summary */
+.summary-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.summary-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.expense-search input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+
+/* =====================================
+   EXPENSEFLOW DARK MODE
+===================================== */
+
+[data-theme="dark"] body {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+/* Dashboard backgrounds */
+
+[data-theme="dark"] .dashboard-container,
+[data-theme="dark"] .dashboard-main,
+[data-theme="dark"] .form-page {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .sidebar {
+  background: #111c35;
+}
+
+/* Dashboard headings */
+
+[data-theme="dark"] .dashboard-header h1,
+[data-theme="dark"] .section-heading h2,
+[data-theme="dark"] .summary-card h2,
+[data-theme="dark"] .form-header h1,
+[data-theme="dark"] .detail-title h2 {
+  color: #f1f5f9;
+}
+
+/* Cards and sections */
+
+[data-theme="dark"] .summary-card,
+[data-theme="dark"] .expense-section,
+[data-theme="dark"] .expense-form,
+[data-theme="dark"] .detail-card,
+[data-theme="dark"] .reject-modal,
+[data-theme="dark"] .login-card {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+/* Text */
+
+[data-theme="dark"] .summary-card p,
+[data-theme="dark"] .dashboard-header p,
+[data-theme="dark"] .section-heading p,
+[data-theme="dark"] .form-header p,
+[data-theme="dark"] .detail-grid label,
+[data-theme="dark"] .detail-grid strong,
+[data-theme="dark"] .detail-full p,
+[data-theme="dark"] .receipt-item strong,
+[data-theme="dark"] .history-item strong,
+[data-theme="dark"] .reject-modal h2 {
+  color: #cbd5e1;
+}
+
+/* Tables */
+
+[data-theme="dark"] th,
+[data-theme="dark"] .table-wrapper th,
+[data-theme="dark"] .expense-section .table-wrapper th,
+[data-theme="dark"] .audit-table th {
+  background: #263449;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] td,
+[data-theme="dark"] .table-wrapper td,
+[data-theme="dark"] .expense-section .table-wrapper td,
+[data-theme="dark"] .audit-table td {
+  color: #cbd5e1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .table-wrapper tbody tr:hover {
+  background: #263449;
+}
+
+/* Inputs and text areas */
+
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select,
+[data-theme="dark"] .input-box {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Buttons */
+
+[data-theme="dark"] .refresh-button,
+[data-theme="dark"] .cancel-button,
+[data-theme="dark"] .filter-btn,
+[data-theme="dark"] .pagination-btn {
+  background: #263449;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .filter-btn.active,
+[data-theme="dark"] .primary-button {
+  background: #315ee7;
+  color: white;
+}
+
+/* Login and registration */
+
+[data-theme="dark"] .login-page {
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+}
+
+[data-theme="dark"] .brand h1,
+[data-theme="dark"] .login-heading h2 {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .login-heading p,
+[data-theme="dark"] .login-footer {
+  color: #94a3b8;
+}
+
+/* Expense details */
+
+[data-theme="dark"] .receipt-item,
+[data-theme="dark"] .history-item {
+  background: #263449;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .detail-title,
+[data-theme="dark"] .receipt-section,
+[data-theme="dark"] .history-section,
+[data-theme="dark"] .manager-decision {
+  border-color: #334155;
+}
+
+/* Theme toggle button */
+
+.theme-toggle {
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dce2ee;
+  border-radius: 10px;
+  background: white;
+  color: #315ee7;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.theme-toggle:hover {
+  background: #eaf0ff;
+  transform: translateY(-2px);
+}
+
+[data-theme="dark"] .theme-toggle {
+  background: #263449;
+  color: #facc15;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .theme-toggle:hover {
+  background: #334155;
+}
+
+
+/* Dashboard Header Actions */
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-actions .refresh-button {
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .header-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+
+/* Audit Logs Header */
+
+.audit-page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.audit-page-header .back-button {
+  margin-bottom: 22px;
+}
+
+@media (max-width: 600px) {
+  .audit-page-header {
+    align-items: flex-start;
+  }
+}
+
+
+/* Global Theme Toggle */
+
+.global-theme-toggle {
+  position: fixed;
+  top: 20px;
+  right: 25px;
+  z-index: 9999;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dce2ee;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #315ee7;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
+  transition: all 0.2s ease;
+}
+
+.global-theme-toggle:hover {
+  transform: translateY(-2px);
+}
+
+[data-theme="dark"] .global-theme-toggle {
+  background: #263449;
+  color: #facc15;
+  border-color: #475569;
+}
+
+/* Keep dashboard refresh button clear of global theme toggle */
+.dashboard-header .refresh-button {
+  margin-right: 70px;
+}
+
+/* Password visibility icon alignment */
+.input-box.password-field {
+  position: relative;
+}
+
+.input-box.password-field input {
+  padding-right: 45px;
+}
+
+.login-card .password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+
+  /* Reset styles inherited from .login-card button */
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 5px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: normal;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.login-card .password-toggle:hover {
+  background: transparent;
+  opacity: 0.7;
+}
+
+.login-card .password-toggle:focus-visible {
+  outline: 2px solid #315ee7;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+[data-theme="dark"] .login-card .password-toggle {
+  background: transparent;
+  color: #e2e8f0;
+}
