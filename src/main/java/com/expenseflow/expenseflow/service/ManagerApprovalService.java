@@ -1,31 +1,33 @@
+
 package com.expenseflow.expenseflow.service;
 
+import com.expenseflow.expenseflow.dto.request.ApprovalDecisionRequest;
+import com.expenseflow.expenseflow.dto.request.RejectExpenseRequest;
+import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
+import com.expenseflow.expenseflow.dto.response.ApprovalResponse;
 import com.expenseflow.expenseflow.dto.response.ExpenseResponse;
+import com.expenseflow.expenseflow.dto.response.ManagerExpenseDetailResponse;
+import com.expenseflow.expenseflow.dto.response.ReceiptResponse;
+
+import com.expenseflow.expenseflow.entity.Approval;
 import com.expenseflow.expenseflow.entity.Expense;
+import com.expenseflow.expenseflow.entity.Receipt;
 import com.expenseflow.expenseflow.entity.User;
+
+import com.expenseflow.expenseflow.repository.ApprovalRepository;
 import com.expenseflow.expenseflow.repository.ExpenseRepository;
+import com.expenseflow.expenseflow.repository.ReceiptRepository;
 import com.expenseflow.expenseflow.repository.UserRepository;
 
 import jakarta.transaction.Transactional;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import com.expenseflow.expenseflow.dto.response.ManagerExpenseDetailResponse;
-import com.expenseflow.expenseflow.dto.response.ReceiptResponse;
-import com.expenseflow.expenseflow.entity.Receipt;
-import com.expenseflow.expenseflow.repository.ReceiptRepository;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-import com.expenseflow.expenseflow.dto.request.ApprovalDecisionRequest;
-import com.expenseflow.expenseflow.dto.response.ApprovalResponse;
-import com.expenseflow.expenseflow.entity.Approval;
-import com.expenseflow.expenseflow.repository.ApprovalRepository;
-import com.expenseflow.expenseflow.dto.request.RejectExpenseRequest;
-import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
 import java.util.Map;
 
 @Service
@@ -38,35 +40,116 @@ public class ManagerApprovalService {
     private final AuditLogService auditLogService;
 
     public ManagerApprovalService(
-        ExpenseRepository expenseRepository,
-        UserRepository userRepository,
-        ReceiptRepository receiptRepository,
-        ApprovalRepository approvalRepository,
-        AuditLogService auditLogService) {
+            ExpenseRepository expenseRepository,
+            UserRepository userRepository,
+            ReceiptRepository receiptRepository,
+            ApprovalRepository approvalRepository,
+            AuditLogService auditLogService) {
 
-    this.expenseRepository = expenseRepository;
-    this.userRepository = userRepository;
-    this.receiptRepository = receiptRepository;
-    this.approvalRepository = approvalRepository;
-    this.auditLogService = auditLogService;
-}
+        this.expenseRepository = expenseRepository;
+        this.userRepository = userRepository;
+        this.receiptRepository = receiptRepository;
+        this.approvalRepository = approvalRepository;
+        this.auditLogService = auditLogService;
+    }
 
-    // Get pending expenses assigned to the logged-in manager
-    @Transactional
-    public List<ExpenseResponse> getPendingExpenses() {
+    // Get the currently logged-in manager.
+    private User getCurrentManager() {
 
-        // 1. Get logged-in manager's email from JWT
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
-        String email = authentication.getName();
+        if (authentication == null ||
+                !authentication.isAuthenticated() ||
+                authentication.getName() == null) {
 
-        // 2. Find manager in database
-        User manager = userRepository.findByEmail(email)
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        return userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Manager not found"));
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Manager not found"
+                        ));
+    }
 
-        // 3. Retrieve only assigned employees' submitted expenses
+    // Retrieve an expense only if it belongs to this manager.
+    // Used for normal read operations.
+    private Expense getAssignedExpense(
+            Long expenseId,
+            User manager) {
+
+        Expense expense = expenseRepository.findById(expenseId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Expense not found"
+                        ));
+
+        validateManagerOwnership(expense, manager);
+
+        return expense;
+    }
+
+    // Retrieve and lock an assigned expense before modifying it.
+    private Expense getAssignedExpenseForUpdate(
+            Long expenseId,
+            User manager) {
+
+        Expense expense = expenseRepository
+                .findByExpenseIdForUpdate(expenseId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Expense not found"
+                        ));
+
+        validateManagerOwnership(expense, manager);
+
+        return expense;
+    }
+
+    // Verify that the expense belongs to the logged-in manager.
+    private void validateManagerOwnership(
+            Expense expense,
+            User manager) {
+
+        if (expense.getEmployee() == null ||
+                expense.getEmployee().getManager() == null ||
+                !manager.getUserId().equals(
+                        expense.getEmployee().getManager().getUserId()
+                )) {
+
+            // Hide expenses belonging to other managers.
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Expense not found"
+            );
+        }
+    }
+
+    // Ensure expense is awaiting manager approval.
+    private void validatePendingExpense(Expense expense) {
+
+        if (!"SUBMITTED".equals(expense.getStatus())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only submitted expenses can be processed"
+            );
+        }
+    }
+
+    // Get pending expenses assigned to the logged-in manager.
+    @Transactional
+    public List<ExpenseResponse> getPendingExpenses() {
+
+        User manager = getCurrentManager();
+
         List<Expense> expenses =
                 expenseRepository
                         .findByEmployee_Manager_UserIdAndStatusOrderBySubmittedAtAsc(
@@ -74,331 +157,212 @@ public class ManagerApprovalService {
                                 "SUBMITTED"
                         );
 
-        // 4. Convert entities into response DTOs
         return expenses.stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
-    // Get complete expense details for the logged-in manager
-@Transactional
-public ManagerExpenseDetailResponse getExpenseDetails(Long expenseId) {
+    // Get complete expense details for the logged-in manager.
+    @Transactional
+    public ManagerExpenseDetailResponse getExpenseDetails(
+            Long expenseId) {
 
-    // 1. Identify logged-in manager
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
+        User manager = getCurrentManager();
 
-    String email = authentication.getName();
+        Expense expense = getAssignedExpense(expenseId, manager);
 
-    User manager = userRepository.findByEmail(email)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Manager not found"
-                    ));
+        List<ReceiptResponse> receipts =
+                receiptRepository.findByExpense_ExpenseId(expenseId)
+                        .stream()
+                        .map(this::mapReceiptToResponse)
+                        .toList();
 
-    // 2. Find the requested expense
-    Expense expense = expenseRepository.findById(expenseId)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Expense not found"
-                    ));
-
-    // 3. Verify that the employee belongs to this manager
-    User assignedManager = expense.getEmployee().getManager();
-
-    if (assignedManager == null ||
-            !assignedManager.getUserId().equals(manager.getUserId())) {
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Expense not found"
+        return new ManagerExpenseDetailResponse(
+                mapToResponse(expense),
+                receipts
         );
     }
 
-    // 4. Retrieve receipt metadata
-    List<ReceiptResponse> receipts =
-            receiptRepository.findByExpense_ExpenseId(expenseId)
-                    .stream()
-                    .map(this::mapReceiptToResponse)
-                    .toList();
+    // Approve an employee expense.
+    @Transactional
+    public ApprovalResponse approveExpense(
+            Long expenseId,
+            ApprovalDecisionRequest request) {
 
-    // 5. Return complete expense details
-    return new ManagerExpenseDetailResponse(
-            mapToResponse(expense),
-            receipts
-    );
-}
+        User manager = getCurrentManager();
 
-// Approve an employee expense
-@Transactional
-public ApprovalResponse approveExpense(
-        Long expenseId,
-        ApprovalDecisionRequest request) {
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Approval request is required"
+            );
+        }
 
-    // 1. Identify logged-in manager
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
+        // Lock expense to prevent concurrent approval/rejection.
+        Expense expense =
+                getAssignedExpenseForUpdate(expenseId, manager);
 
-    String email = authentication.getName();
+        validatePendingExpense(expense);
 
-    User manager = userRepository.findByEmail(email)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Manager not found"
-                    ));
+        // Create approval record.
+        Approval approval = new Approval();
 
-    // 2. Find expense
-    Expense expense = expenseRepository.findById(expenseId)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Expense not found"
-                    ));
+        approval.setExpense(expense);
+        approval.setReviewer(manager);
+        approval.setStage("MANAGER");
+        approval.setDecision("APPROVED");
+        approval.setSubmissionVersion(expense.getSubmissionVersion());
+        approval.setComments(request.comments());
 
-    // 3. Verify employee belongs to this manager
-    User assignedManager = expense.getEmployee().getManager();
+        Approval savedApproval = approvalRepository.save(approval);
 
-    if (assignedManager == null ||
-            !assignedManager.getUserId().equals(manager.getUserId())) {
+        // Update expense status.
+        expense.setStatus("MANAGER_APPROVED");
 
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Expense not found"
+        expenseRepository.save(expense);
+
+        // Record approval in audit logs.
+        auditLogService.log(
+                "MANAGER_APPROVED",
+                "EXPENSE",
+                expense.getExpenseId(),
+                Map.of(
+                        "managerId", manager.getUserId(),
+                        "decision", "APPROVED",
+                        "comments",
+                        request.comments() == null
+                                ? ""
+                                : request.comments(),
+                        "status", expense.getStatus()
+                )
+        );
+
+        return new ApprovalResponse(
+                savedApproval.getApprovalId(),
+                expense.getExpenseId(),
+                manager.getUserId(),
+                savedApproval.getStage(),
+                savedApproval.getDecision(),
+                savedApproval.getSubmissionVersion(),
+                savedApproval.getComments(),
+                expense.getStatus(),
+                savedApproval.getReviewedAt()
         );
     }
 
-    // 4. Verify expense is awaiting manager approval
-    if (!"SUBMITTED".equals(expense.getStatus())) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Only submitted expenses can be approved"
+    // Reject an employee expense.
+    @Transactional
+    public ApprovalResponse rejectExpense(
+            Long expenseId,
+            RejectExpenseRequest request) {
+
+        User manager = getCurrentManager();
+
+        if (request == null ||
+                request.reason() == null ||
+                request.reason().isBlank()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Rejection reason is required"
+            );
+        }
+
+        String reason = request.reason().trim();
+
+        // Lock expense to prevent concurrent approval/rejection.
+        Expense expense =
+                getAssignedExpenseForUpdate(expenseId, manager);
+
+        validatePendingExpense(expense);
+
+        // Create approval record.
+        Approval approval = new Approval();
+
+        approval.setExpense(expense);
+        approval.setReviewer(manager);
+        approval.setStage("MANAGER");
+        approval.setDecision("REJECTED");
+        approval.setSubmissionVersion(expense.getSubmissionVersion());
+        approval.setComments(reason);
+
+        Approval savedApproval = approvalRepository.save(approval);
+
+        // Update expense status.
+        expense.setStatus("MANAGER_REJECTED");
+
+        expenseRepository.save(expense);
+
+        // Record rejection in audit logs.
+        auditLogService.log(
+                "MANAGER_REJECTED",
+                "EXPENSE",
+                expense.getExpenseId(),
+                Map.of(
+                        "managerId", manager.getUserId(),
+                        "decision", "REJECTED",
+                        "reason", reason,
+                        "status", expense.getStatus()
+                )
+        );
+
+        return new ApprovalResponse(
+                savedApproval.getApprovalId(),
+                expense.getExpenseId(),
+                manager.getUserId(),
+                savedApproval.getStage(),
+                savedApproval.getDecision(),
+                savedApproval.getSubmissionVersion(),
+                savedApproval.getComments(),
+                expense.getStatus(),
+                savedApproval.getReviewedAt()
         );
     }
 
-    // 5. Create approval record
-    Approval approval = new Approval();
+    // Get approval history for an expense.
+    @Transactional
+    public List<ApprovalHistoryResponse> getApprovalHistory(
+            Long expenseId) {
 
-    approval.setExpense(expense);
-    approval.setReviewer(manager);
-    approval.setStage("MANAGER");
-    approval.setDecision("APPROVED");
-    approval.setSubmissionVersion(expense.getSubmissionVersion());
-    approval.setComments(request.comments());
+        User manager = getCurrentManager();
 
-    // 6. Save approval record
-    Approval savedApproval = approvalRepository.save(approval);
+        getAssignedExpense(expenseId, manager);
 
-    // 7. Update expense status
-    expense.setStatus("MANAGER_APPROVED");
+        List<Approval> approvals =
+                approvalRepository
+                        .findByExpense_ExpenseIdOrderByReviewedAtAsc(
+                                expenseId
+                        );
 
-    expenseRepository.save(expense);
+        return approvals.stream()
+                .map(approval -> new ApprovalHistoryResponse(
+                        approval.getApprovalId(),
+                        approval.getExpense().getExpenseId(),
+                        approval.getReviewer().getUserId(),
+                        approval.getReviewer().getFullName(),
+                        approval.getStage(),
+                        approval.getDecision(),
+                        approval.getSubmissionVersion(),
+                        approval.getComments(),
+                        approval.getReviewedAt()
+                ))
+                .toList();
+    }
 
-    // Record manager approval in audit logs
-auditLogService.log(
-        "MANAGER_APPROVED",
-        "EXPENSE",
-        expense.getExpenseId(),
-        Map.of(
-                "managerId", manager.getUserId(),
-                "decision", "APPROVED",
-                "comments", request.comments() == null
-                        ? ""
-                        : request.comments(),
-                "status", expense.getStatus()
-        )
-);
+    // Convert Receipt entity into ReceiptResponse.
+    private ReceiptResponse mapReceiptToResponse(Receipt receipt) {
 
-    // 8. Return approval response
-    return new ApprovalResponse(
-            savedApproval.getApprovalId(),
-            expense.getExpenseId(),
-            manager.getUserId(),
-            savedApproval.getStage(),
-            savedApproval.getDecision(),
-            savedApproval.getSubmissionVersion(),
-            savedApproval.getComments(),
-            expense.getStatus(),
-            savedApproval.getReviewedAt()
-    );
-}
-
-// Reject an employee expense
-@Transactional
-public ApprovalResponse rejectExpense(
-        Long expenseId,
-        RejectExpenseRequest request) {
-
-    // 1. Identify logged-in manager
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
-
-    String email = authentication.getName();
-
-    User manager = userRepository.findByEmail(email)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Manager not found"
-                    ));
-
-    // 2. Find expense
-    Expense expense = expenseRepository.findById(expenseId)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Expense not found"
-                    ));
-
-    // 3. Verify employee belongs to this manager
-    User assignedManager = expense.getEmployee().getManager();
-
-    if (assignedManager == null ||
-            !assignedManager.getUserId().equals(manager.getUserId())) {
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Expense not found"
+        return new ReceiptResponse(
+                receipt.getReceiptId(),
+                receipt.getExpense().getExpenseId(),
+                receipt.getFileName(),
+                receipt.getContentType(),
+                receipt.getFileSizeBytes(),
+                receipt.getUploadedAt()
         );
     }
 
-    // 4. Verify expense is awaiting manager approval
-    if (!"SUBMITTED".equals(expense.getStatus())) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Only submitted expenses can be rejected"
-        );
-    }
-
-    // 5. Validate rejection reason
-    String reason = request.reason().trim();
-
-    if (reason.isEmpty()) {
-        throw new IllegalArgumentException(
-                "Rejection reason is required");
-    }
-
-    // 6. Create approval record
-    Approval approval = new Approval();
-
-    approval.setExpense(expense);
-    approval.setReviewer(manager);
-    approval.setStage("MANAGER");
-    approval.setDecision("REJECTED");
-    approval.setSubmissionVersion(expense.getSubmissionVersion());
-    approval.setComments(reason);
-
-    // 7. Save approval record
-    Approval savedApproval = approvalRepository.save(approval);
-
-    // 8. Update expense status
-    expense.setStatus("MANAGER_REJECTED");
-
-    expenseRepository.save(expense);
-
-    // Record manager rejection in audit logs
-auditLogService.log(
-        "MANAGER_REJECTED",
-        "EXPENSE",
-        expense.getExpenseId(),
-        Map.of(
-                "managerId", manager.getUserId(),
-                "decision", "REJECTED",
-                "reason", reason,
-                "status", expense.getStatus()
-        )
-);
-
-    // 9. Return response
-    return new ApprovalResponse(
-            savedApproval.getApprovalId(),
-            expense.getExpenseId(),
-            manager.getUserId(),
-            savedApproval.getStage(),
-            savedApproval.getDecision(),
-            savedApproval.getSubmissionVersion(),
-            savedApproval.getComments(),
-            expense.getStatus(),
-            savedApproval.getReviewedAt()
-    );
-}
-
-// Get approval history for an expense
-@Transactional
-public List<ApprovalHistoryResponse> getApprovalHistory(
-        Long expenseId) {
-
-    // 1. Identify logged-in manager
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
-
-    String email = authentication.getName();
-
-    User manager = userRepository.findByEmail(email)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Manager not found"
-                    ));
-
-    // 2. Find expense
-    Expense expense = expenseRepository.findById(expenseId)
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Expense not found"
-                    ));
-
-    // 3. Verify employee belongs to this manager
-    User assignedManager = expense.getEmployee().getManager();
-
-    if (assignedManager == null ||
-            !assignedManager.getUserId().equals(manager.getUserId())) {
-
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Expense not found"
-        );
-    }
-
-    // 4. Retrieve approval records in chronological order
-    List<Approval> approvals =
-            approvalRepository
-                    .findByExpense_ExpenseIdOrderByReviewedAtAsc(
-                            expenseId
-                    );
-
-    // 5. Convert approval entities into response DTOs
-    return approvals.stream()
-            .map(approval -> new ApprovalHistoryResponse(
-                    approval.getApprovalId(),
-                    approval.getExpense().getExpenseId(),
-                    approval.getReviewer().getUserId(),
-                    approval.getReviewer().getFullName(),
-                    approval.getStage(),
-                    approval.getDecision(),
-                    approval.getSubmissionVersion(),
-                    approval.getComments(),
-                    approval.getReviewedAt()
-            ))
-            .toList();
-}
-
-// Convert Receipt entity into ReceiptResponse
-private ReceiptResponse mapReceiptToResponse(Receipt receipt) {
-
-    return new ReceiptResponse(
-            receipt.getReceiptId(),
-            receipt.getExpense().getExpenseId(),
-            receipt.getFileName(),
-            receipt.getContentType(),
-            receipt.getFileSizeBytes(),
-            receipt.getUploadedAt()
-    );
-}
-    // Convert Expense entity into ExpenseResponse DTO
+    // Convert Expense entity into ExpenseResponse DTO.
     private ExpenseResponse mapToResponse(Expense expense) {
 
         return new ExpenseResponse(

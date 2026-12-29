@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
@@ -42,44 +43,57 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader("Authorization");
 
-        // Check whether Bearer token exists
+        // Continue if Bearer token is not provided.
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = authHeader.substring(7);
+        String token = authHeader.substring(7).trim();
 
-        // Validate JWT
-        if (!jwtService.isTokenValid(token)) {
+        // Reject an empty Bearer token.
+        if (token.isEmpty()) {
+            SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
 
+            // Validate JWT.
+            if (!jwtService.isTokenValid(token)) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             String email = jwtService.extractUsername(token);
-            String role = jwtService.extractRole(token);
+            String tokenRole = jwtService.extractRole(token);
 
             if (email != null &&
-                    role != null &&
+                    !email.isBlank() &&
+                    tokenRole != null &&
+                    !tokenRole.isBlank() &&
                     SecurityContextHolder.getContext()
                             .getAuthentication() == null) {
 
+                // Retrieve user from database.
                 User user = userRepository.findByEmail(email)
                         .orElse(null);
 
                 if (user != null &&
                         Boolean.TRUE.equals(user.getIsActive()) &&
-                        role.equals(user.getRole().getRoleName())) {
+                        user.getRole() != null &&
+                        tokenRole.equals(user.getRole().getRoleName())) {
 
+                    // Create authenticated user.
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
                                     email,
                                     null,
                                     List.of(
                                             new SimpleGrantedAuthority(
-                                                    "ROLE_" + role
+                                                    "ROLE_" + tokenRole
                                             )
                                     )
                             );
@@ -89,16 +103,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     .buildDetails(request)
                     );
 
-                    SecurityContextHolder.getContext()
-                            .setAuthentication(authentication);
+                    // Set security context.
+                    SecurityContext context =
+                            SecurityContextHolder.createEmptyContext();
+
+                    context.setAuthentication(authentication);
+
+                    SecurityContextHolder.setContext(context);
                 }
             }
 
         } catch (io.jsonwebtoken.JwtException |
-         IllegalArgumentException ex) {
+                 IllegalArgumentException ex) {
 
-    SecurityContextHolder.clearContext();
-}
+            // Invalid, expired or malformed token.
+            SecurityContextHolder.clearContext();
+        }
 
         filterChain.doFilter(request, response);
     }

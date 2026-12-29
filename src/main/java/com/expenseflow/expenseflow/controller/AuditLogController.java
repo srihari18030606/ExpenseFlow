@@ -14,17 +14,22 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/audit-logs")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('MANAGER', 'FINANCE_ADMIN')")
 public class AuditLogController {
 
     private final AuditLogService auditLogService;
 
+    // Only finance administrators can view all audit logs.
     @GetMapping
+    @PreAuthorize("hasRole('FINANCE_ADMIN')")
     public List<AuditLogResponse> getAllAuditLogs() {
+
         return auditLogService.getAllAuditLogs();
     }
 
+    // Finance administrators and managers can request expense logs.
+    // Manager ownership must also be checked in the service.
     @GetMapping("/expense/{expenseId}")
+    @PreAuthorize("hasAnyRole('MANAGER', 'FINANCE_ADMIN')")
     public List<AuditLogResponse> getExpenseAuditLogs(
             @PathVariable Long expenseId) {
 

@@ -19,6 +19,12 @@ public class FileStorageConfig {
     @Bean
     public Path receiptStoragePath() throws IOException {
 
+        if (uploadDir == null || uploadDir.isBlank()) {
+            throw new IllegalStateException(
+                    "Receipt upload directory is not configured"
+            );
+        }
+
         Path path = Paths.get(uploadDir)
                 .toAbsolutePath()
                 .normalize();

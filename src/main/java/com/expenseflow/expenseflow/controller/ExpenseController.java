@@ -2,20 +2,23 @@
 package com.expenseflow.expenseflow.controller;
 
 import com.expenseflow.expenseflow.dto.request.ExpenseRequest;
+import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
 import com.expenseflow.expenseflow.dto.response.ExpenseResponse;
+import com.expenseflow.expenseflow.dto.response.ReimbursementResponse;
 import com.expenseflow.expenseflow.service.ExpenseService;
 
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import java.util.*;
-import com.expenseflow.expenseflow.dto.response.ApprovalHistoryResponse;
-import com.expenseflow.expenseflow.dto.response.ReimbursementResponse;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/expenses")
+@PreAuthorize("hasRole('EMPLOYEE')")
 public class ExpenseController {
 
     private final ExpenseService expenseService;
@@ -24,6 +27,7 @@ public class ExpenseController {
         this.expenseService = expenseService;
     }
 
+    // Submit a new expense.
     @PostMapping
     public ResponseEntity<ExpenseResponse> submitExpense(
             @Valid @RequestBody ExpenseRequest request) {
@@ -36,8 +40,7 @@ public class ExpenseController {
                 .body(response);
     }
 
-
-    // Get all expenses of the logged-in employee
+    // Get all expenses of the logged-in employee.
     @GetMapping("/my")
     public ResponseEntity<List<ExpenseResponse>> getMyExpenses() {
 
@@ -47,8 +50,7 @@ public class ExpenseController {
         return ResponseEntity.ok(expenses);
     }
 
-
-    // Get a specific expense of the logged-in employee
+    // Get a specific expense of the logged-in employee.
     @GetMapping("/my/{expenseId}")
     public ResponseEntity<ExpenseResponse> getMyExpenseById(
             @PathVariable Long expenseId) {
@@ -59,8 +61,7 @@ public class ExpenseController {
         return ResponseEntity.ok(response);
     }
 
-
-    // Filter logged-in employee expenses by status
+    // Filter logged-in employee expenses by status.
     @GetMapping("/my/status/{status}")
     public ResponseEntity<List<ExpenseResponse>> getMyExpensesByStatus(
             @PathVariable String status) {
@@ -71,24 +72,26 @@ public class ExpenseController {
         return ResponseEntity.ok(expenses);
     }
 
-    // Get approval history for a specific employee expense
-@GetMapping("/my/{expenseId}/history")
-public ResponseEntity<List<ApprovalHistoryResponse>>
-        getMyExpenseApprovalHistory(
-                @PathVariable Long expenseId) {
+    // Get approval history for an employee expense.
+    @GetMapping("/my/{expenseId}/history")
+    public ResponseEntity<List<ApprovalHistoryResponse>>
+            getMyExpenseApprovalHistory(
+                    @PathVariable Long expenseId) {
 
-    List<ApprovalHistoryResponse> history =
-            expenseService.getMyExpenseApprovalHistory(expenseId);
+        List<ApprovalHistoryResponse> history =
+                expenseService.getMyExpenseApprovalHistory(expenseId);
 
-    return ResponseEntity.ok(history);
-}
+        return ResponseEntity.ok(history);
+    }
 
-@GetMapping("/my/{expenseId}/reimbursement")
-public ResponseEntity<ReimbursementResponse> getMyExpenseReimbursement(
-        @PathVariable Long expenseId) {
+    // Get reimbursement details for an employee expense.
+    @GetMapping("/my/{expenseId}/reimbursement")
+    public ResponseEntity<ReimbursementResponse>
+            getMyExpenseReimbursement(
+                    @PathVariable Long expenseId) {
 
-    return ResponseEntity.of(
-            expenseService.getMyExpenseReimbursement(expenseId)
-    );
-}
+        return ResponseEntity.of(
+                expenseService.getMyExpenseReimbursement(expenseId)
+        );
+    }
 }

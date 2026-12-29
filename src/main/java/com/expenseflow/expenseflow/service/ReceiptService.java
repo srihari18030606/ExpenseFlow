@@ -11,26 +11,27 @@ import com.expenseflow.expenseflow.repository.UserRepository;
 
 import jakarta.transaction.Transactional;
 
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ContentDisposition;
-import java.nio.charset.StandardCharsets;
 
 @Service
 public class ReceiptService {
@@ -51,59 +52,127 @@ public class ReceiptService {
         this.receiptRepository = receiptRepository;
         this.expenseRepository = expenseRepository;
         this.userRepository = userRepository;
-        this.storagePath = receiptStoragePath;
+        this.storagePath = receiptStoragePath.toAbsolutePath().normalize();
     }
 
-    @Transactional
-    public ReceiptResponse uploadReceipt(
-            Long expenseId, MultipartFile file) {
+    // Get the currently authenticated employee.
+    private User getCurrentEmployee() {
 
-        // 1. Check whether file is empty
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Please select a file");
-        }
-
-        // 2. Check file size
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException(
-                    "File size must not exceed 5 MB");
-        }
-
-        // 3. Get logged-in employee
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
-        String email = authentication.getName();
+        if (authentication == null ||
+                !authentication.isAuthenticated() ||
+                authentication.getName() == null ||
+                "anonymousUser".equals(authentication.getName())) {
 
-        User employee = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found"));
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
 
-        // 4. Verify expense ownership
-        Expense expense = expenseRepository
+        User employee = userRepository.findByEmail(
+                authentication.getName()
+        ).orElseThrow(() ->
+                new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Employee not found"
+                )
+        );
+
+        if (!Boolean.TRUE.equals(employee.getIsActive())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Employee account is inactive"
+            );
+        }
+
+        if (employee.getRole() == null ||
+                !"EMPLOYEE".equals(employee.getRole().getRoleName())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Employee access required"
+            );
+        }
+
+        return employee;
+    }
+
+    // Get an expense belonging to the logged-in employee.
+    private Expense getEmployeeExpense(
+            Long expenseId,
+            User employee) {
+
+        if (expenseId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Expense ID is required"
+            );
+        }
+
+        return expenseRepository
                 .findByExpenseIdAndEmployee_UserId(
-                        expenseId, employee.getUserId())
+                        expenseId,
+                        employee.getUserId()
+                )
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Expense not found or access denied"));
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Expense not found"
+                        )
+                );
+    }
 
-        // 5. Validate original filename
+    // Upload a receipt for an employee's expense.
+    @Transactional
+    public ReceiptResponse uploadReceipt(
+            Long expenseId,
+            MultipartFile file) {
+
+        User employee = getCurrentEmployee();
+
+        Expense expense = getEmployeeExpense(expenseId, employee);
+
+        // Check whether file is empty.
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Please select a file"
+            );
+        }
+
+        // Check file size.
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "File size must not exceed 5 MB"
+            );
+        }
+
+        // Validate original filename.
         String originalFileName = file.getOriginalFilename();
 
         if (originalFileName == null ||
                 originalFileName.isBlank() ||
                 originalFileName.contains("/") ||
-                originalFileName.contains("\\")) {
+                originalFileName.contains("\\") ||
+                originalFileName.length() > 255 ||
+                originalFileName.chars().anyMatch(Character::isISOControl)) {
 
-            throw new IllegalArgumentException("Invalid file name");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid file name"
+            );
         }
 
         String lowerFileName =
                 originalFileName.toLowerCase(Locale.ROOT);
 
-        // 6. Validate allowed file extensions and content types
         String contentType = file.getContentType();
 
+        // Validate allowed file extensions and content types.
         boolean validPdf = lowerFileName.endsWith(".pdf")
                 && "application/pdf".equalsIgnoreCase(contentType);
 
@@ -116,58 +185,102 @@ public class ReceiptService {
                 && "image/png".equalsIgnoreCase(contentType);
 
         if (!validPdf && !validJpeg && !validPng) {
-            throw new IllegalArgumentException(
-                    "Only PDF, JPG, JPEG and PNG files are allowed");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only PDF, JPG, JPEG and PNG files are allowed"
+            );
         }
 
-        // 7. Read and verify basic file signature
+        // Read uploaded file.
         byte[] fileBytes;
 
         try {
             fileBytes = file.getBytes();
         } catch (IOException ex) {
-            throw new IllegalStateException(
-                    "Unable to read uploaded file", ex);
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unable to read uploaded file",
+                    ex
+            );
         }
 
+        // Verify actual file size.
+        if (fileBytes.length == 0 ||
+                fileBytes.length > MAX_FILE_SIZE) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid file size"
+            );
+        }
+
+        // Validate file signature.
         boolean validSignature = false;
 
         if (validPdf) {
-            validSignature = startsWith(fileBytes, "%PDF-".getBytes());
+
+            validSignature = startsWith(
+                    fileBytes,
+                    new byte[]{
+                            '%', 'P', 'D', 'F', '-'
+                    }
+            );
+
         } else if (validJpeg) {
+
             validSignature = fileBytes.length >= 3
                     && (fileBytes[0] & 0xFF) == 0xFF
                     && (fileBytes[1] & 0xFF) == 0xD8
                     && (fileBytes[2] & 0xFF) == 0xFF;
+
         } else if (validPng) {
+
             byte[] pngSignature = {
                     (byte) 0x89, 0x50, 0x4E, 0x47,
                     0x0D, 0x0A, 0x1A, 0x0A
             };
 
-            validSignature = startsWith(fileBytes, pngSignature);
+            validSignature = startsWith(
+                    fileBytes,
+                    pngSignature
+            );
         }
 
         if (!validSignature) {
-            throw new IllegalArgumentException(
-                    "File content does not match its file type");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "File content does not match its file type"
+            );
         }
 
-        // 8. Generate unique stored filename
+        // Generate unique stored filename.
         String extension = lowerFileName.substring(
-                lowerFileName.lastIndexOf("."));
+                lowerFileName.lastIndexOf(".")
+        );
 
         String storedFileName = UUID.randomUUID() + extension;
 
-        Path destination = storagePath.resolve(storedFileName)
-                .normalize();
+        Path destination = null;
 
-        if (!destination.startsWith(storagePath)) {
-            throw new IllegalArgumentException("Invalid storage path");
-        }
-
-        // 9. Store file and save receipt metadata
         try {
+
+            // Create storage directory if it does not exist.
+            Files.createDirectories(storagePath);
+
+            Path storageRoot = storagePath.toRealPath();
+
+            destination = storageRoot.resolve(storedFileName)
+                    .normalize();
+
+            // Prevent path traversal.
+            if (!destination.startsWith(storageRoot)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid storage path"
+                );
+            }
+
+            // Store file.
             Files.write(
                     destination,
                     fileBytes,
@@ -175,6 +288,7 @@ public class ReceiptService {
                     StandardOpenOption.WRITE
             );
 
+            // Save receipt metadata.
             Receipt receipt = new Receipt();
 
             receipt.setExpense(expense);
@@ -196,19 +310,31 @@ public class ReceiptService {
 
         } catch (IOException | RuntimeException ex) {
 
-            // Remove uploaded file if database save fails
-            try {
-                Files.deleteIfExists(destination);
-            } catch (IOException cleanupException) {
-                ex.addSuppressed(cleanupException);
+            // Remove stored file if metadata saving fails.
+            if (destination != null) {
+                try {
+                    Files.deleteIfExists(destination);
+                } catch (IOException cleanupException) {
+                    ex.addSuppressed(cleanupException);
+                }
             }
 
-            throw new IllegalStateException(
-                    "Unable to store receipt", ex);
+            if (ex instanceof ResponseStatusException responseException) {
+                throw responseException;
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Unable to store receipt",
+                    ex
+            );
         }
     }
 
-    private boolean startsWith(byte[] content, byte[] signature) {
+    // Check whether file starts with the expected signature.
+    private boolean startsWith(
+            byte[] content,
+            byte[] signature) {
 
         if (content.length < signature.length) {
             return false;
@@ -223,53 +349,35 @@ public class ReceiptService {
         return true;
     }
 
-
-    // Get all receipts belonging to an employee's expense
+    // Get all receipts belonging to an employee's expense.
     @Transactional
-    public java.util.List<ReceiptResponse> getReceiptsByExpenseId(
+    public List<ReceiptResponse> getReceiptsByExpenseId(
             Long expenseId) {
 
-        // 1. Get logged-in employee
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
+        User employee = getCurrentEmployee();
 
-        String email = authentication.getName();
+        getEmployeeExpense(expenseId, employee);
 
-        User employee = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found"));
-
-        // 2. Verify expense ownership and retrieve receipts
-        java.util.List<Receipt> receipts =
+        List<Receipt> receipts =
                 receiptRepository
                         .findByExpense_ExpenseIdAndExpense_Employee_UserId(
                                 expenseId,
                                 employee.getUserId()
                         );
 
-        // 3. Convert to response DTOs
         return receipts.stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
-
-    // Get a specific receipt belonging to an employee's expense
+    // Get a specific receipt belonging to an employee's expense.
     @Transactional
     public ReceiptResponse getReceiptById(
-            Long expenseId, Long receiptId) {
+            Long expenseId,
+            Long receiptId) {
 
-        // 1. Get logged-in employee
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
+        User employee = getCurrentEmployee();
 
-        String email = authentication.getName();
-
-        User employee = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found"));
-
-        // 2. Find receipt with ownership verification
         Receipt receipt = receiptRepository
                 .findByReceiptIdAndExpense_ExpenseIdAndExpense_Employee_UserId(
                         receiptId,
@@ -277,87 +385,104 @@ public class ReceiptService {
                         employee.getUserId()
                 )
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Receipt not found"));
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Receipt not found"
+                        )
+                );
 
-        // 3. Return response
         return mapToResponse(receipt);
     }
 
-    // Download a receipt after verifying employee ownership
-@Transactional
-public ResponseEntity<Resource> downloadReceipt(
-        Long expenseId, Long receiptId) {
+    // Download a receipt after verifying employee ownership.
+    @Transactional
+    public ResponseEntity<Resource> downloadReceipt(
+            Long expenseId,
+            Long receiptId) {
 
-    // 1. Get logged-in employee
-    Authentication authentication =
-            SecurityContextHolder.getContext().getAuthentication();
+        User employee = getCurrentEmployee();
 
-    String email = authentication.getName();
+        // Verify receipt, expense and employee ownership.
+        Receipt receipt = receiptRepository
+                .findByReceiptIdAndExpense_ExpenseIdAndExpense_Employee_UserId(
+                        receiptId,
+                        expenseId,
+                        employee.getUserId()
+                )
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Receipt not found"
+                        )
+                );
 
-    User employee = userRepository.findByEmail(email)
-            .orElseThrow(() ->
-                    new IllegalArgumentException("Employee not found"));
+        try {
 
-    // 2. Verify receipt, expense and employee ownership
-    Receipt receipt = receiptRepository
-            .findByReceiptIdAndExpense_ExpenseIdAndExpense_Employee_UserId(
-                    receiptId,
-                    expenseId,
-                    employee.getUserId()
-            )
-            .orElseThrow(() ->
-                    new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Receipt not found"
-                    ));
+            // Resolve the actual storage directory.
+            Path storageRoot = storagePath.toRealPath();
 
-    // 3. Validate stored file path
-    Path filePath = Path.of(receipt.getStoragePath())
-            .toAbsolutePath()
-            .normalize();
+            // Resolve the actual file path.
+            Path filePath = Path.of(receipt.getStoragePath())
+                    .toRealPath();
 
-    if (!filePath.startsWith(storagePath)
-            || !Files.isRegularFile(filePath)
-            || !Files.isReadable(filePath)) {
+            // Validate that the file is inside the storage directory.
+            if (!filePath.startsWith(storageRoot) ||
+                    !Files.isRegularFile(filePath) ||
+                    !Files.isReadable(filePath)) {
 
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Receipt file not found"
-        );
-    }
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Receipt file not found"
+                );
+            }
 
-    // 4. Create file resource
-    Resource resource = new FileSystemResource(filePath);
+            // Create file resource.
+            Resource resource = new FileSystemResource(filePath);
 
-    // 5. Prepare content type
-    MediaType mediaType;
+            // Prepare content type.
+            MediaType mediaType;
 
-    try {
-        mediaType = MediaType.parseMediaType(receipt.getContentType());
-    } catch (Exception ex) {
-        mediaType = MediaType.APPLICATION_OCTET_STREAM;
-    }
+            try {
+                mediaType = MediaType.parseMediaType(
+                        receipt.getContentType()
+                );
+            } catch (Exception ex) {
+                mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            }
 
-    // 6. Prepare download headers
-    ContentDisposition contentDisposition =
-            ContentDisposition.attachment()
-                    .filename(
-                            receipt.getFileName(),
-                            StandardCharsets.UTF_8
+            // Prepare secure download headers.
+            ContentDisposition contentDisposition =
+                    ContentDisposition.attachment()
+                            .filename(
+                                    receipt.getFileName(),
+                                    StandardCharsets.UTF_8
+                            )
+                            .build();
+
+            return ResponseEntity.ok()
+                    .contentType(mediaType)
+                    .contentLength(Files.size(filePath))
+                    .header(
+                            HttpHeaders.CONTENT_DISPOSITION,
+                            contentDisposition.toString()
                     )
-                    .build();
+                    .header(
+        "X-Content-Type-Options",
+        "nosniff"
+)
+                    .body(resource);
 
-    return ResponseEntity.ok()
-            .contentType(mediaType)
-            .contentLength(receipt.getFileSizeBytes())
-            .header(
-                    HttpHeaders.CONTENT_DISPOSITION,
-                    contentDisposition.toString()
-            )
-            .body(resource);
-}
+        } catch (IOException ex) {
 
-    // Convert Receipt entity into ReceiptResponse DTO
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Receipt file not found",
+                    ex
+            );
+        }
+    }
+
+    // Convert Receipt entity into ReceiptResponse DTO.
     private ReceiptResponse mapToResponse(Receipt receipt) {
 
         return new ReceiptResponse(
@@ -369,5 +494,4 @@ public ResponseEntity<Resource> downloadReceipt(
                 receipt.getUploadedAt()
         );
     }
-
 }

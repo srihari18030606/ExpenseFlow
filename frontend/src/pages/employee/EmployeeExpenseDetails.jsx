@@ -7,7 +7,7 @@ import {
   XCircle,
   Download,
   Eye,
-  FileText
+  FileText,
 } from "lucide-react";
 import api from "../../services/api";
 
@@ -18,138 +18,335 @@ function EmployeeExpenseDetails() {
   const [expense, setExpense] = useState(null);
   const [history, setHistory] = useState([]);
   const [receipts, setReceipts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [reimbursement, setReimbursement] = useState(null);
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [receiptAction, setReceiptAction] = useState("");
+  const [receiptError, setReceiptError] = useState("");
+
+  // Load expense information and related details.
   useEffect(() => {
-    
-const loadDetails = async () => {
-  try {
-    setLoading(true);
-    setError("");
+    let isMounted = true;
 
-    // Load the three main expense resources
-    const [expenseResponse, historyResponse, receiptResponse] =
-      await Promise.all([
-        api.get(`/expenses/my/${expenseId}`),
-        api.get(`/expenses/my/${expenseId}/history`),
-        api.get(`/expenses/${expenseId}/receipts`)
-      ]);
+    const loadDetails = async () => {
+      setLoading(true);
+      setError("");
+      setReceiptError("");
 
-    setExpense(expenseResponse.data);
-    setHistory(historyResponse.data);
-    setReceipts(receiptResponse.data);
+      try {
+        const [
+          expenseResponse,
+          historyResponse,
+          receiptResponse,
+        ] = await Promise.all([
+          api.get(`/expenses/my/${expenseId}`),
+          api.get(`/expenses/my/${expenseId}/history`),
+          api.get(`/expenses/${expenseId}/receipts`),
+        ]);
 
-    // Load reimbursement separately
-    try {
-      const reimbursementResponse = await api.get(
-        `/expenses/my/${expenseId}/reimbursement`
-      );
+        if (!isMounted) return;
 
-      setReimbursement(reimbursementResponse.data);
+        setExpense(expenseResponse.data);
 
-    } catch (reimbursementError) {
-      if (reimbursementError.response?.status === 404) {
-        setReimbursement(null);
-      } else {
-        console.error(
-          "Unable to load reimbursement:",
-          reimbursementError
+        setHistory(
+          Array.isArray(historyResponse.data)
+            ? historyResponse.data
+            : []
         );
-        setReimbursement(null);
+
+        setReceipts(
+          Array.isArray(receiptResponse.data)
+            ? receiptResponse.data
+            : []
+        );
+
+        // Reimbursement is optional until payment is processed.
+        try {
+          const reimbursementResponse = await api.get(
+            `/expenses/my/${expenseId}/reimbursement`
+          );
+
+          if (isMounted) {
+            setReimbursement(reimbursementResponse.data);
+          }
+        } catch (reimbursementError) {
+          if (isMounted) {
+            setReimbursement(null);
+          }
+
+          if (reimbursementError.response?.status !== 404) {
+            console.error(
+              "Unable to load reimbursement:",
+              reimbursementError
+            );
+          }
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+            err.response?.data?.error ||
+            "Unable to load expense details. Please try again."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
       }
-    }
-
-  } catch (err) {
-    setError(
-      err.response?.data?.message ||
-      "Unable to load expense details."
-    );
-  } finally {
-    setLoading(false);
-  }
-};
-
+    };
 
     loadDetails();
+
+    return () => {
+      isMounted = false;
+    };
   }, [expenseId]);
 
-  const formatStatus = (status) =>
-    status?.replaceAll("_", " ") || "-";
+  // Format status values.
+  const formatStatus = (status) => {
+    if (!status) return "-";
 
+    return String(status)
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (char) => char.toUpperCase());
+  };
+
+  // Format currency.
+  const formatAmount = (amount, currency = "INR") => {
+    const numericAmount = Number(amount);
+
+    if (!Number.isFinite(numericAmount)) {
+      return `${currency} -`;
+    }
+
+    return `${currency} ${numericAmount.toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  };
+
+  // Format date.
+  const formatDate = (date) => {
+    if (!date) return "-";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return date;
+    }
+
+    return parsedDate.toLocaleDateString("en-IN");
+  };
+
+  // Format date and time.
+  const formatDateTime = (date) => {
+    if (!date) return "-";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "-";
+    }
+
+    return parsedDate.toLocaleString("en-IN");
+  };
+
+  // Format receipt file size.
+  const formatFileSize = (size) => {
+    const bytes = Number(size);
+
+    if (!Number.isFinite(bytes) || bytes < 0) {
+      return "Size unavailable";
+    }
+
+    if (bytes < 1024) {
+      return `${bytes} Bytes`;
+    }
+
+    if (bytes < 1024 * 1024) {
+      return `${(bytes / 1024).toFixed(2)} KB`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  // Download receipt.
+  const handleDownload = async (receipt) => {
+    if (receiptAction) return;
+
+    setReceiptAction(`download-${receipt.receiptId}`);
+    setReceiptError("");
+
+    let objectUrl;
+
+    try {
+      const response = await api.get(
+        `/expenses/${expenseId}/receipts/${receipt.receiptId}/download`,
+        { responseType: "blob" }
+      );
+
+      objectUrl = window.URL.createObjectURL(response.data);
+
+      const link = document.createElement("a");
+
+      link.href = objectUrl;
+      link.download = receipt.fileName || "receipt";
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      console.error("Receipt download failed:", err);
+
+      setReceiptError(
+        err.response?.data?.message ||
+        "Unable to download receipt. Please try again."
+      );
+    } finally {
+      if (objectUrl) {
+        window.setTimeout(() => {
+          window.URL.revokeObjectURL(objectUrl);
+        }, 60000);
+      }
+
+      setReceiptAction("");
+    }
+  };
+
+  // Preview receipt.
+  const handlePreview = async (receipt) => {
+    if (receiptAction) return;
+
+    const previewWindow = window.open("", "_blank");
+
+    if (!previewWindow) {
+      setReceiptError(
+        "Please allow pop-ups in your browser to preview receipts."
+      );
+      return;
+    }
+
+    previewWindow.opener = null;
+    previewWindow.document.title =
+      receipt.fileName || "Receipt Preview";
+
+    previewWindow.document.body.textContent =
+      "Loading receipt preview...";
+
+    setReceiptAction(`preview-${receipt.receiptId}`);
+    setReceiptError("");
+
+    try {
+      const response = await api.get(
+        `/expenses/${expenseId}/receipts/${receipt.receiptId}/download`,
+        { responseType: "blob" }
+      );
+
+      const blob = new Blob([response.data], {
+        type:
+          receipt.contentType ||
+          response.data.type ||
+          "application/octet-stream",
+      });
+
+      const objectUrl = window.URL.createObjectURL(blob);
+
+      previewWindow.location.href = objectUrl;
+
+      // Keep the preview URL available while the document loads.
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(objectUrl);
+      }, 300000);
+    } catch (err) {
+      console.error("Receipt preview failed:", err);
+
+      previewWindow.close();
+
+      setReceiptError(
+        err.response?.data?.message ||
+        "Unable to preview receipt. Please try downloading it instead."
+      );
+    } finally {
+      setReceiptAction("");
+    }
+  };
+
+  // Loading screen.
   if (loading) {
-    return <p className="message">Loading expense details...</p>;
-  }
-
-  if (error) {
     return (
-      <div className="dashboard-main">
-        <p className="error-message">{error}</p>
-        <button className="secondary-button" onClick={() => navigate("/employee")}>
-          Back to Dashboard
-        </button>
+      <div className="dashboard-container">
+        <main className="dashboard-main">
+          <p className="message">
+            Loading expense details...
+          </p>
+        </main>
       </div>
     );
   }
 
+  // Error screen.
+  if (error) {
+    return (
+      <div className="dashboard-container">
+        <main className="dashboard-main">
+
+          <div className="dashboard-header">
+            <div>
+              <h1>Expense Details</h1>
+              <p>Unable to retrieve expense information.</p>
+            </div>
+
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => navigate("/employee")}
+            >
+              <ArrowLeft size={17} />
+              Back to Dashboard
+            </button>
+          </div>
+
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+
+        </main>
+      </div>
+    );
+  }
+
+  // Expense not found.
   if (!expense) {
-    return <p className="message">Expense not found.</p>;
-  }
+    return (
+      <div className="dashboard-container">
+        <main className="dashboard-main">
 
-  const handleDownload = async (receipt) => {
-  try {
-    const response = await api.get(
-      `/expenses/${expenseId}/receipts/${receipt.receiptId}/download`,
-      { responseType: "blob" }
+          <p className="message">
+            Expense not found.
+          </p>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => navigate("/employee")}
+          >
+            <ArrowLeft size={17} />
+            Back to Dashboard
+          </button>
+
+        </main>
+      </div>
     );
-
-    const url = window.URL.createObjectURL(response.data);
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = receipt.fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    window.URL.revokeObjectURL(url);
-  } catch (err) {
-    alert("Unable to download receipt.");
   }
-};
-
-const handlePreview = async (receipt) => {
-  const previewWindow = window.open("", "_blank");
-
-  try {
-    const response = await api.get(
-      `/expenses/${expenseId}/receipts/${receipt.receiptId}/download`,
-      { responseType: "blob" }
-    );
-
-    const blob = new Blob([response.data], {
-      type: receipt.contentType
-    });
-
-    const url = window.URL.createObjectURL(blob);
-
-    if (previewWindow) {
-      previewWindow.location.href = url;
-    } else {
-      window.URL.revokeObjectURL(url);
-      alert("Please allow pop-ups to preview receipts.");
-    }
-  } catch (err) {
-    previewWindow?.close();
-    alert("Unable to preview receipt.");
-  }
-};
 
   return (
     <div className="dashboard-container">
       <main className="dashboard-main">
 
+        {/* Page Header */}
         <header className="dashboard-header">
           <div>
             <h1>Expense Details</h1>
@@ -157,6 +354,7 @@ const handlePreview = async (receipt) => {
           </div>
 
           <button
+            type="button"
             className="secondary-button"
             onClick={() => navigate("/employee")}
           >
@@ -170,42 +368,60 @@ const handlePreview = async (receipt) => {
           <h2>Expense Information</h2>
 
           <div className="details-grid">
+
             <div>
               <p>Category</p>
-              <strong>{expense.categoryName || "-"}</strong>
+              <strong>
+                {expense.categoryName || "-"}
+              </strong>
             </div>
 
             <div>
               <p>Merchant</p>
-              <strong>{expense.merchantName || "-"}</strong>
+              <strong>
+                {expense.merchantName || "-"}
+              </strong>
             </div>
 
             <div>
               <p>Amount</p>
               <strong>
-                {expense.currency || "INR"} {Number(expense.amount).toLocaleString("en-IN")}
+                {formatAmount(
+                  expense.amount,
+                  expense.currency || "INR"
+                )}
               </strong>
             </div>
 
             <div>
               <p>Expense Date</p>
-              <strong>{expense.expenseDate || "-"}</strong>
+              <strong>
+                {formatDate(expense.expenseDate)}
+              </strong>
             </div>
 
             <div>
               <p>Status</p>
-              <strong>{formatStatus(expense.status)}</strong>
+              <strong>
+                {formatStatus(expense.status)}
+              </strong>
             </div>
 
             <div>
               <p>Submission Version</p>
-              <strong>{expense.submissionVersion ?? "-"}</strong>
+              <strong>
+                {expense.submissionVersion ?? "-"}
+              </strong>
             </div>
+
           </div>
 
           <div className="description-box">
             <p>Description</p>
-            <strong>{expense.description || "No description provided."}</strong>
+
+            <strong>
+              {expense.description || "No description provided."}
+            </strong>
           </div>
         </section>
 
@@ -219,139 +435,191 @@ const handlePreview = async (receipt) => {
             </p>
           ) : (
             <div className="approval-history">
-              {history.map((item) => (
-                <div className="history-item" key={item.approvalId}>
-                  <div className="history-icon">
-                    {item.decision === "APPROVED" ? (
-                      <CheckCircle color="green" />
-                    ) : (
-                      <XCircle color="red" />
-                    )}
+
+              {history.map((item, index) => {
+                const isApproved = item.decision === "APPROVED";
+                const isRejected = item.decision === "REJECTED";
+
+                return (
+                  <div
+                    className="history-item"
+                    key={item.approvalId ?? index}
+                  >
+
+                    <div className="history-icon">
+                      {isApproved ? (
+                        <CheckCircle color="green" />
+                      ) : isRejected ? (
+                        <XCircle color="red" />
+                      ) : (
+                        <FileText />
+                      )}
+                    </div>
+
+                    <div className="history-content">
+
+                      <h3>
+                        {formatStatus(item.stage)}
+                        {" - "}
+                        {formatStatus(item.decision)}
+                      </h3>
+
+                      <p>
+                        Reviewer: {item.reviewerName || "Reviewer"}
+                      </p>
+
+                      <p>
+                        Comments:{" "}
+                        {item.comments || "No comments provided."}
+                      </p>
+
+                      <small>
+                        {formatDateTime(item.reviewedAt)}
+                      </small>
+
+                    </div>
                   </div>
+                );
+              })}
 
-                  <div className="history-content">
-                    <h3>{item.stage} - {item.decision}</h3>
-
-                    <p>
-                      Reviewer: {item.reviewerName || "Reviewer"}
-                    </p>
-
-                    <p>
-                      Comments: {item.comments || "No comments provided."}
-                    </p>
-
-                    <small>
-                      {item.reviewedAt
-                        ? new Date(item.reviewedAt).toLocaleString()
-                        : "-"}
-                    </small>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
-
         </section>
 
         {/* Uploaded Receipts */}
-<section className="expense-section">
-  <h2>Uploaded Receipts</h2>
+        <section className="expense-section">
+          <h2>Uploaded Receipts</h2>
 
-  {receipts.length === 0 ? (
-    <p className="message">
-      No receipts uploaded for this expense.
-    </p>
-  ) : (
-    <div className="receipt-list">
-      {receipts.map((receipt) => (
-        <div className="receipt-item" key={receipt.receiptId}>
+          {receipts.length === 0 ? (
+            <p className="message">
+              No receipts uploaded for this expense.
+            </p>
+          ) : (
+            <div className="receipt-list">
 
-          <div className="receipt-info">
-            <FileText size={25} />
+              {receipts.map((receipt) => (
+                <div
+                  className="receipt-item"
+                  key={receipt.receiptId}
+                >
 
-            <div>
-              <h3>{receipt.fileName}</h3>
+                  <div className="receipt-info">
 
-              <p>
-                {(receipt.fileSizeBytes / 1024).toFixed(2)} KB
-              </p>
+                    <FileText size={25} />
 
-              <small>
-                Uploaded:{" "}
-                {new Date(receipt.uploadedAt).toLocaleString()}
-              </small>
+                    <div>
+                      <h3>
+                        {receipt.fileName || "Receipt"}
+                      </h3>
+
+                      <p>
+                        {formatFileSize(receipt.fileSizeBytes)}
+                      </p>
+
+                      <small>
+                        Uploaded:{" "}
+                        {formatDateTime(receipt.uploadedAt)}
+                      </small>
+                    </div>
+
+                  </div>
+
+                  <div className="receipt-actions">
+
+                    <button
+                      type="button"
+                      className="view-btn"
+                      onClick={() => handlePreview(receipt)}
+                      disabled={!!receiptAction}
+                    >
+                      <Eye size={16} />
+
+                      {receiptAction ===
+                      `preview-${receipt.receiptId}`
+                        ? "Opening..."
+                        : "Preview"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="view-btn"
+                      onClick={() => handleDownload(receipt)}
+                      disabled={!!receiptAction}
+                    >
+                      <Download size={16} />
+
+                      {receiptAction ===
+                      `download-${receipt.receiptId}`
+                        ? "Downloading..."
+                        : "Download"}
+                    </button>
+
+                  </div>
+
+                </div>
+              ))}
+
             </div>
-          </div>
+          )}
 
-          <div className="receipt-actions">
-            <button
-              className="view-btn"
-              onClick={() => handlePreview(receipt)}
-            >
-              <Eye size={16} />
-              Preview
-            </button>
+          {receiptError && (
+            <p className="error-message" role="alert">
+              {receiptError}
+            </p>
+          )}
+        </section>
 
-            <button
-              className="view-btn"
-              onClick={() => handleDownload(receipt)}
-            >
-              <Download size={16} />
-              Download
-            </button>
-          </div>
+        {/* Reimbursement Details */}
+        <section className="expense-section">
+          <h2>Reimbursement Details</h2>
 
-        </div>
-      ))}
-    </div>
-  )}
-</section>
+          {reimbursement ? (
+            <div className="details-grid">
 
-{/* Reimbursement Details */}
-<section className="expense-section">
-  <h2>Reimbursement Details</h2>
+              <div>
+                <p>Payment Status</p>
+                <strong>
+                  {formatStatus(reimbursement.status)}
+                </strong>
+              </div>
 
-  {reimbursement ? (
-    <div className="details-grid">
+              <div>
+                <p>Reimbursement Amount</p>
+                <strong>
+                  {formatAmount(reimbursement.amount, "INR")}
+                </strong>
+              </div>
 
-      <div>
-        <p>Payment Status</p>
-        <strong>{reimbursement.status}</strong>
-      </div>
+              <div>
+                <p>Payment Reference</p>
+                <strong>
+                  {reimbursement.paymentReference || "-"}
+                </strong>
+              </div>
 
-      <div>
-        <p>Reimbursement Amount</p>
-        <strong>
-          ₹{Number(reimbursement.amount).toLocaleString("en-IN")}
-        </strong>
-      </div>
+              <div>
+                <p>Payment Date</p>
+                <strong>
+                  {reimbursement.paidAt
+                    ? formatDateTime(reimbursement.paidAt)
+                    : "Not paid yet"}
+                </strong>
+              </div>
 
-      <div>
-        <p>Payment Reference</p>
-        <strong>{reimbursement.paymentReference || "-"}</strong>
-      </div>
+              <div>
+                <p>Processed By</p>
+                <strong>
+                  {reimbursement.processedByName || "-"}
+                </strong>
+              </div>
 
-      <div>
-        <p>Payment Date</p>
-        <strong>
-          {reimbursement.paidAt
-            ? new Date(reimbursement.paidAt).toLocaleString()
-            : "Not paid yet"}
-        </strong>
-      </div>
-
-      <div>
-        <p>Processed By</p>
-        <strong>{reimbursement.processedByName}</strong>
-      </div>
-
-    </div>
-  ) : (
-    <p className="message">
-      Reimbursement has not been processed yet.
-    </p>
-  )}
-</section>
+            </div>
+          ) : (
+            <p className="message">
+              Reimbursement has not been processed yet.
+            </p>
+          )}
+        </section>
 
       </main>
     </div>

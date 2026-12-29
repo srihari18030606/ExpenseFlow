@@ -1707,3 +1707,324 @@ td {
   background: transparent;
   color: #e2e8f0;
 }
+
+
+/* =====================================
+   EXPENSEFLOW CONSISTENCY & RESPONSIVE OVERRIDES
+   These scoped rules refine existing styles without
+   changing component class names or application behaviour.
+===================================== */
+
+/* Shared expense detail layout */
+.form-page .detail-card,
+.dashboard-main .expense-section {
+  min-width: 0;
+}
+
+.form-page .detail-card {
+  width: 100%;
+}
+
+.detail-grid > div,
+.detail-full,
+.receipt-info,
+.history-item > div {
+  min-width: 0;
+}
+
+.detail-grid strong,
+.detail-full p,
+.receipt-item strong,
+.history-item strong,
+.history-item p,
+.history-item small {
+  overflow-wrap: anywhere;
+}
+
+/* Decision controls: override compact table-action button sizing
+   when these buttons appear inside the full decision form. */
+.manager-decision .form-actions .reject-button,
+.manager-decision .form-actions .primary-button {
+  width: auto;
+  min-width: 130px;
+  min-height: 42px;
+  padding: 10px 16px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.manager-decision > .primary-button {
+  width: auto;
+  min-height: 42px;
+  padding: 10px 18px;
+}
+
+.manager-decision input,
+.manager-decision textarea {
+  width: 100%;
+  max-width: 100%;
+  color: #263858;
+  background: #ffffff;
+}
+
+.manager-decision input {
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid #dce2ee;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.manager-decision input:focus,
+.manager-decision textarea:focus {
+  outline: none;
+  border-color: #315ee7;
+  box-shadow: 0 0 0 3px rgba(49, 94, 231, 0.10);
+}
+
+.manager-decision button:disabled,
+.receipt-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Receipt and history consistency */
+.receipt-list {
+  width: 100%;
+}
+
+.receipt-item {
+  min-width: 0;
+}
+
+.receipt-actions {
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.receipt-actions .view-button,
+.receipt-actions .view-btn {
+  flex-shrink: 0;
+}
+
+.history-item {
+  align-items: flex-start;
+}
+
+.history-item > svg,
+.receipt-item > svg {
+  flex-shrink: 0;
+}
+
+/* Consistent keyboard focus */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #315ee7;
+  outline-offset: 2px;
+}
+
+/* Prevent disabled controls from appearing interactive */
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Dark mode refinements */
+[data-theme="dark"] .detail-title p,
+[data-theme="dark"] .receipt-item small,
+[data-theme="dark"] .history-item p,
+[data-theme="dark"] .history-item small,
+[data-theme="dark"] .message,
+[data-theme="dark"] .pagination-info,
+[data-theme="dark"] .page-number,
+[data-theme="dark"] .audit-table details summary {
+  color: #aebbd0;
+}
+
+[data-theme="dark"] .detail-grid strong,
+[data-theme="dark"] .detail-full p,
+[data-theme="dark"] .manager-decision p,
+[data-theme="dark"] .receipt-info h3 {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .receipt-item,
+[data-theme="dark"] .history-item,
+[data-theme="dark"] .audit-search,
+[data-theme="dark"] .audit-filters select {
+  background: #263449;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .manager-decision input,
+[data-theme="dark"] .manager-decision textarea,
+[data-theme="dark"] .reject-modal textarea {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .manager-decision input::placeholder,
+[data-theme="dark"] .manager-decision textarea::placeholder,
+[data-theme="dark"] .reject-modal textarea::placeholder {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .cancel-button,
+[data-theme="dark"] .pagination-btn,
+[data-theme="dark"] .audit-filters select {
+  background: #263449;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .form-error {
+  color: #fecaca;
+  background: #451f2a;
+}
+
+[data-theme="dark"] .form-success {
+  color: #bbf7d0;
+  background: #12372c;
+}
+
+[data-theme="dark"] .error-message {
+  color: #fecaca;
+  background: #451f2a;
+}
+
+[data-theme="dark"] .status.submitted {
+  background: #49351b;
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .status.manager_approved,
+[data-theme="dark"] .status.finance_verified {
+  background: #1e3a5f;
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .status.manager_rejected,
+[data-theme="dark"] .status.finance_rejected {
+  background: #4a252b;
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .status.paid {
+  background: #143c32;
+  color: #86efac;
+}
+
+/* Tablet layouts */
+@media (max-width: 900px) {
+  .dashboard-main {
+    padding: 26px 22px;
+  }
+
+  .form-page {
+    padding: 26px 20px;
+  }
+
+  .detail-card,
+  .expense-form {
+    padding: 24px;
+  }
+}
+
+/* Mobile layouts */
+@media (max-width: 650px) {
+  .dashboard-main {
+    padding: 18px 12px;
+  }
+
+  .dashboard-header {
+    padding-right: 48px;
+  }
+
+  .dashboard-header .refresh-button {
+    margin-right: 0;
+  }
+
+  .form-page {
+    padding: 18px 12px;
+  }
+
+  .form-header {
+    padding-right: 42px;
+  }
+
+  .detail-card,
+  .expense-form {
+    padding: 18px 15px;
+  }
+
+  .detail-title {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .detail-full {
+    grid-column: auto;
+  }
+
+  .receipt-item {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .receipt-info {
+    flex: 1 1 100%;
+  }
+
+  .receipt-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .manager-decision .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .manager-decision .form-actions .reject-button,
+  .manager-decision .form-actions .primary-button,
+  .manager-decision > .primary-button {
+    width: 100%;
+  }
+
+  .pagination-container {
+    align-items: stretch;
+  }
+
+  .pagination-buttons {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 380px) {
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-header h1,
+  .form-header h1 {
+    font-size: 23px;
+  }
+
+  .global-theme-toggle {
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+  }
+}
